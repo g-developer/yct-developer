@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
 // FileClass identifies the canonical file form & ownership class for Track A and Profiler routing.

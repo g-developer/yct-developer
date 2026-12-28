@@ -3,7 +3,7 @@ package retrieval
 import (
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
 func ruleMatchesReqLangs(itemLang string, reqLangs []string) bool {

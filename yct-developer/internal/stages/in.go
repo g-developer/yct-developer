@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/eventbus"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
 )
 
 // HookEdit represents a single replacement hunk in MultiEdit/replace_file_content style hook payloads.

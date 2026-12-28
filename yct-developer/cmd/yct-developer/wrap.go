@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/fsm"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/fsm"
 )
 
 // WrapCodexReport captures the end-to-end outcome of `yct-developer wrap codex -- <args...>`.

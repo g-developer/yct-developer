@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/gitindex"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/gitindex"
 )
 
 // GitTreeShaRe validates both SHA-1 (40 hex chars) and SHA-256 (64 hex chars) Git tree hashes

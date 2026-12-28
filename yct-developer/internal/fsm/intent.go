@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
 )
 
 // IntentMatch captures one matched scene playbook at S1 or S2/S3 late binding.

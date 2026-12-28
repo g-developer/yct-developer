@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/eventbus"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
 )
 
 func TestPhase3FingerprintExtraction(t *testing.T) {

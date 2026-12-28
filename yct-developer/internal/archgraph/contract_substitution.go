@@ -3,7 +3,7 @@ package archgraph
 import (
 	"slices"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
 )
 
 const contractSubstitutionVersion = "semantic-graph/5"

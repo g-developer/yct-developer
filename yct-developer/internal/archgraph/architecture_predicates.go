@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
 )
 
 func projectRemainingArchitecturePredicates(g *SemanticGraph, facts archfacts.Go, roles map[string]string, complete func(string) bool, entity archEntityFunc) {

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
 )
 
 func v3NeedsRefresh(st *SessionStateV2, snap tokenize.SnapshotV2) bool {

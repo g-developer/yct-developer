@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/analyzer"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer"
 )
 
 // GraphRef describes a caller or affected node from CodeGraph.

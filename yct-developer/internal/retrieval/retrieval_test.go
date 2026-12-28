@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
 func TestQdrantGzipResponseLimits(t *testing.T) {

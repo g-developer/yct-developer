@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/analyzer"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archgraph"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/crosslang"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/p3bindings"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/stages"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archgraph"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/p3bindings"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/stages"
 )
 
 type Binding = p3bindings.Binding

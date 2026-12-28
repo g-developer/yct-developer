@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
 func checkTypedIgnoredErrors(body *ast.BlockStmt, fnName string, info *types.Info, addFinding func(string, token.Pos, string, string, string)) {

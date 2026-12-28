@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/eventbus"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/worktree"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/worktree"
 )
 
 // 基准只测热路径；仓库构造、编译和队列准备不计入 P95。

@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
 // StepResult captures the outcome of a single throttled build/vet/test/race/bench run.

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/worktree"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/worktree"
 )
 
 type HostReadiness struct {

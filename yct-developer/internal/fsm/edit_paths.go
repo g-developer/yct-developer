@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/eventbus"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/worktree"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/worktree"
 )
 
 type workspaceEditTarget struct {

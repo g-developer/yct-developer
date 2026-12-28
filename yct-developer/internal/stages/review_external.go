@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
 func applyExternalReviewerIfConfigured(ctx context.Context, absRoot string, rt policy.RuntimeConfig, rawJSON []byte, res *ReviewResult) {

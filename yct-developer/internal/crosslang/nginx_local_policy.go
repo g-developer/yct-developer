@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
 )
 
 var nginxLocalPolicyNames = []string{"resolver", "proxy_next_upstream_tries", "proxy_next_upstream_timeout"}

@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/analyzer"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/crosslang"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 	"gopkg.in/yaml.v3"
 )
 

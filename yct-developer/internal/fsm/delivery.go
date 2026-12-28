@@ -10,13 +10,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/analyzer"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/crosslang"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/eventbus"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/worktree"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/worktree"
 )
 
 // 阻断权必须来自当前卡片的确定性规则，不能由会话账本或启发式风险升级。

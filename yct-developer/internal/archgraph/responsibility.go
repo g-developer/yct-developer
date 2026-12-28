@@ -1,6 +1,6 @@
 package archgraph
 
-import "github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
+import "github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
 
 const responsibilityClusterVersion = "responsibility-clusters/1"
 

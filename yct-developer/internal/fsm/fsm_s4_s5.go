@@ -9,14 +9,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/analyzer"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archgraph"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/crosslang"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/eventbus"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/worktree"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archgraph"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/worktree"
 )
 
 func (h lifecycleHelper) handleS4(env eventbus.EnvelopeV2, st *SessionStateV2, snap tokenize.SnapshotV2, out *eventbus.HostOutput, res *ProcessResult) {

@@ -129,11 +129,11 @@ jobs:
           TAG="${{ steps.meta.outputs.tag }}"
           NOTES_FILE="$(mktemp)"
           {
-            echo "Automated release from \`yct-developer\` knowledge-governance upstream."
+            echo "Automated release from \`yct-developer-dev\` knowledge-governance upstream."
             echo ""
             echo "### Quick Install"
             echo '```bash'
-            echo "curl -fsSL https://raw.githubusercontent.com/g-developer/yct-developer-dist/main/install.sh | bash -s -- --version ${TAG}"
+            echo "curl -fsSL https://raw.githubusercontent.com/g-developer/yct-developer/main/install.sh | bash -s -- --version ${TAG}"
             echo '```'
             echo ""
             echo "### Sync Manifest"

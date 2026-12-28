@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/eventbus"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
 )
 
 func TestS1SelectsLinkedCardForKnownStack(t *testing.T) {

@@ -10,9 +10,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/fsm"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/hooks"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/fsm"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/hooks"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
 )
 
 func TestRuntimeCLIMissingObservationBoundaries(t *testing.T) {

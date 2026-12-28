@@ -1,6 +1,6 @@
 package archgraph
 
-import "github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
+import "github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
 
 const fileCloseResultGraphVersion = "semantic-graph/11"
 const fileCloseResultEvidenceVersion = "go-file-close-result/1"

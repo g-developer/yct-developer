@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/analyzer"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/retrieval"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/yctca"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/retrieval"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/yctca"
 )
 
 // TestGlitch1_PureTypePackageNoMissingTestsFP verifies that pure declarative Go packages

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
 // GoTxIssue describes a transaction rollback guard or rollback context defect in a Go function.

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/eventbus"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
 )
 
 func TestS3AdmissionUsesOnlyLocalV3PostToolUse(t *testing.T) {

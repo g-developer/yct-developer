@@ -1,6 +1,6 @@
 package archgraph
 
-import "github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
+import "github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
 
 const subprocessContextGraphVersion = "semantic-graph/12"
 const subprocessContextEvidenceVersion = "go-subprocess-context-origin/1"

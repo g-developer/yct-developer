@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/analyzer"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/retrieval"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/yctca"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/retrieval"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/yctca"
 )
 
 // RunPreFlight executes Pre-Flight design, prior-art, CodeGraph impact, LSP, and Top-K rule checks.

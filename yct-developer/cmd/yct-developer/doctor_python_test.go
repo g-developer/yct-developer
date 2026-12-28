@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/hooks"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/hooks"
 )
 
 func doctorFixture(t *testing.T, name, data string) {

@@ -3,7 +3,7 @@ package fsm
 import (
 	"time"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
 )
 
 type codeTransitionEntry struct {

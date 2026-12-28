@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/crosslang"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
 )
 
 // PreEditProactiveMatch captures proactive cross-language S2 cards and scenes matched from

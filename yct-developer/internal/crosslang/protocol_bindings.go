@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/p3bindings"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/p3bindings"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
 )
 
 // TrackBAnchorObligation enforces Track B mandatory source/config anchor evidence closure

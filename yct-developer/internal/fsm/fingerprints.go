@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/analyzer"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer"
 )
 
 // Parse status enum strictly matching schemas/session-state.v2.json (P0-C observation iron law).

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/runner"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/runner"
 )
 
 func orchestrateExternalAnalyzers(

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/fsm"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/fsm"
 )
 
 func TestRuntimeCLITelemetryReconciliation(t *testing.T) {

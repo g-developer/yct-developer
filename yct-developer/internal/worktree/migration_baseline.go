@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/gitindex"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/gitindex"
 )
 
 // IsBaselineCommittedMigration reports whether S2 must protect relPath. Only a

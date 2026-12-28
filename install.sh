@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="g-developer/yct-developer-dist"
+REPO="g-developer/yct-developer"
 VERSION=""
 PREFIX="${HOME}/.local"
 SKILL_DIR="${HOME}/.agents/skills/yct-developer"

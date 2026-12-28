@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
 // RelatedLocation links a finding (such as package-wide god_struct_srp) to secondary symbol locations

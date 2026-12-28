@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archgraph"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/crosslang"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archgraph"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
 )
 
 type ChangeClass string

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/fsm"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/fsm"
 )
 
 func cmdExplain(args []string) int {

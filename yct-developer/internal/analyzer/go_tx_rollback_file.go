@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
 // AnalyzeGoFileTxRollbackOnly parses a single Go source file and checks only SQL transaction

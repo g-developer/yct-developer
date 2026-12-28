@@ -5,7 +5,7 @@ import (
 	"go/token"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
 // analyzeSQLHighOrder runs Rule A (sql_repeatable_read_stale_lock) and Rule B (decimal_sql_double_rounding)

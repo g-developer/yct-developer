@@ -4,7 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/analyzer"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer"
 )
 
 // goFileHTTPBodyHelpers records per-file helper parameter field-path ownership

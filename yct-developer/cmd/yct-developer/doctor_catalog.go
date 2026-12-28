@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/hooks"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/hooks"
 )
 
 // 安装结构不能证明代码可信。普通诊断和预览只解析路径，不启动来源中的代码。

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/eventbus"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
 )
 
 func phase2RepoRoot(t *testing.T) string {

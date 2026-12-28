@@ -9,12 +9,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archgraph"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/crosslang"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/deepaudit"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/findings"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/stages"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archgraph"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/deepaudit"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/findings"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/stages"
 )
 
 type findingsOutput struct {

@@ -3,7 +3,7 @@ package fsm
 import (
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
 )
 
 // SyncOpenRequiredCount mechanically derives StopGuard.OpenRequiredCount from RuleInstances

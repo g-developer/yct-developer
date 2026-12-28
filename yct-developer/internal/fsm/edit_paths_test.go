@@ -12,8 +12,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/eventbus"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
 )
 
 func TestS2S3PairParentTraversalEdit(t *testing.T) {

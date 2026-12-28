@@ -3,8 +3,8 @@ package findings
 import (
 	"testing"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/crosslang"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang"
 )
 
 func TestB12TypedContractsBindAndClearWithoutEvidence(t *testing.T) {

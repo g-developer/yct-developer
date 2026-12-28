@@ -3,9 +3,9 @@ package findings
 import (
 	"testing"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archgraph"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/crosslang"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archgraph"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang"
 )
 
 func TestP0MetricObservationSeparationAndAllBindings(t *testing.T) {

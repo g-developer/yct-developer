@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/stages"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/stages"
 )
 
 func initCLIGitRepo(t *testing.T, files map[string]string) string {

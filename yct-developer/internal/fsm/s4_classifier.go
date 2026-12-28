@@ -4,8 +4,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/eventbus"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/tokenize"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
 )
 
 // S4L2Enabled is explicitly FALSE in Phase 1b per RFC-001 v1.2.1 §4.3.1 Table 4-2 & §5.3.

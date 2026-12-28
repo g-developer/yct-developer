@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/analyzer"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
 )
 
 var upsertMonotonicColRe = regexp.MustCompile(`(?i)^(?:version|revision|rev|seq(?:uence)?|generation|epoch|timestamp|[a-z][a-z0-9_]*(?:_at|_at_utc|_time|_ts))$`)

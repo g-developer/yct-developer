@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/gitindex"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/gitindex"
 )
 
 // HookManagerKind identifies the active Git hooks manager detected via `git rev-parse --git-path hooks`.

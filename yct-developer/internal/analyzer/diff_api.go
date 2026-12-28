@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/gitindex"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/gitindex"
 )
 
 // DetectExportedSignatureBreaks compares exported Go signatures in a single file vs git HEAD.

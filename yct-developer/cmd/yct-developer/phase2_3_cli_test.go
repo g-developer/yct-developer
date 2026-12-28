@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/crosslang"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/fsm"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/fsm"
 )
 
 // TestPhase23EndToEndAntiSkipAcrossHostsAndLanguages verifies the full 3-host (Claude, AGY, Codex)

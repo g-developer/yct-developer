@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
 func TestHTTPWrapperOwnershipAndPointerAliasRebinding(t *testing.T) {

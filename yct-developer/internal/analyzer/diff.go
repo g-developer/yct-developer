@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/gitindex"
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/policy"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/gitindex"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
 // ChangedWorkspace summarizes changed files and affected Go packages in a Git repo.

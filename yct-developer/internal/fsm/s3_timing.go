@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/eventbus"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
 )
 
 // 为争锁后的收尾和 CLI 计时之外的开销预留 100 ms。

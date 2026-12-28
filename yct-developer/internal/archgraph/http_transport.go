@@ -1,6 +1,6 @@
 package archgraph
 
-import "github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
+import "github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
 
 const httpTransportGraphVersion = "semantic-graph/7"
 const httpTransportEvidenceVersion = "go-http-transport-source/1"

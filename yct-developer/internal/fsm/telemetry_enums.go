@@ -1,6 +1,6 @@
 package fsm
 
-import "github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/eventbus"
+import "github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
 
 var validTelemetryHosts = map[string]bool{
 	eventbus.HostAGY:    true,

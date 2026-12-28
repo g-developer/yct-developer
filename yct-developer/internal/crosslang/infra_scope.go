@@ -1,6 +1,6 @@
 package crosslang
 
-import "github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/archfacts"
+import "github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
 
 // InfraScopeGap records an inconclusive static check at a configuration scope.
 type InfraScopeGap struct {

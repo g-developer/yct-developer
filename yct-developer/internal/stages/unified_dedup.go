@@ -1,6 +1,6 @@
 package stages
 
-import "github.com/g-developer/yct-developer-dist/yct-developer/v2/internal/crosslang"
+import "github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang"
 
 // MergePostAndDeepAuditFindings merges Track A (`post`) GateReport issues and Track B
 // (`deep-audit`) HighLevelSignals using the single-source CanonicalRuleFamily mapping

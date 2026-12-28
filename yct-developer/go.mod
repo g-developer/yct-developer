@@ -1,4 +1,4 @@
-module github.com/g-developer/yct-developer-dist/yct-developer/v2
+module github.com/g-developer/yct-developer/yct-developer/v2
 go 1.26.0
 
 require gopkg.in/yaml.v3 v3.0.1
