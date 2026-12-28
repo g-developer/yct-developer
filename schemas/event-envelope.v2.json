@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yct-developer.local/schemas/event-envelope.v2.json",
+  "title": "YCTEventEnvelopeV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "received_at",
+    "host",
+    "raw_event",
+    "fsm_trigger",
+    "session_id",
+    "context_id",
+    "cwd",
+    "turn_index",
+    "stop_loop_guard",
+    "exit_source",
+    "tool_invocation_outcome",
+    "host_capabilities"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "2.1"
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 4
+    },
+    "received_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "host": {
+      "type": "string",
+      "enum": [
+        "agy",
+        "claude",
+        "codex",
+        "git",
+        "ci"
+      ]
+    },
+    "raw_event": {
+      "type": "string",
+      "enum": [
+        "SessionStart",
+        "PreInvocation",
+        "PostInvocation",
+        "UserPromptSubmit",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "ContextCompact",
+        "Stop",
+        "Interrupt",
+        "pre-commit",
+        "pre-push",
+        "ci-gate"
+      ]
+    },
+    "fsm_trigger": {
+      "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/LifecycleEventV2"
+    },
+    "session_id": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 128
+    },
+    "context_id": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 128
+    },
+    "cwd": {
+      "type": "string",
+      "minLength": 1
+    },
+    "turn_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "invocation_num": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "step_idx": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "prompt_text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 4000
+    },
+    "tool_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tool_call_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "touched_files": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "cmd_line": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 2000
+    },
+    "cmd_exit_code": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "cmd_error_excerpt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 2000
+    },
+    "exit_source": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "structured_exit_code",
+        "prose_exit_line",
+        "unobservable_background",
+        "uncorrelated_abstain",
+        null
+      ]
+    },
+    "tool_invocation_outcome": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "tool_succeeded",
+        "tool_succeeded_nonzero_cmd",
+        "tool_failed",
+        "tool_denied",
+        "tool_canceled",
+        null
+      ]
+    },
+    "transcript_path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "termination_reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "NO_TOOL_CALL",
+        "MAX_INVOCATIONS",
+        "MAX_FORCED_INVOCATIONS",
+        "MAX_TOKEN_BUDGET_EXCEEDED",
+        "ERROR",
+        "USER_CANCELED",
+        "TERMINAL_STEP_TYPE",
+        "TERMINAL_CUSTOM_HOOK",
+        "INJECTED_RESPONSE",
+        null
+      ]
+    },
+    "fully_idle": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "stop_loop_guard": {
+      "type": "boolean"
+    },
+    "host_capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "supports_sync_inject",
+        "supports_pre_tool_deny",
+        "pre_tool_deny_reliability",
+        "uses_deferred_queue",
+        "supports_post_tool_failure"
+      ],
+      "properties": {
+        "supports_sync_inject": {
+          "type": "boolean"
+        },
+        "supports_pre_tool_deny": {
+          "type": "boolean"
+        },
+        "pre_tool_deny_reliability": {
+          "type": "string",
+          "enum": [
+            "best_effort_fail_open",
+            "enforced",
+            "unsupported"
+          ]
+        },
+        "uses_deferred_queue": {
+          "type": "boolean"
+        },
+        "supports_post_tool_failure": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

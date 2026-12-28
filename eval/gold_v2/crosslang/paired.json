@@ -1,0 +1,292 @@
+{
+  "schema_version": 1,
+  "description": "成对验证跨语言高阶信号。正例声明全部预期信号及起始行；负例保留调用或配置场景并补齐边界。仅静态分析，不执行样本中任何语句。",
+  "cases": [
+    {
+      "id": "GO-01",
+      "adapter": "go",
+      "path": "scan.go",
+      "intent": "热点循环不应每次重新编译同一个正则表达式。",
+      "positive": {
+        "source": "package sample\n\nimport \"regexp\"\n\nfunc count(rows []string) int {\n\tn := 0\n\tfor _, row := range rows {\n\t\tmatch := regexp.MustCompile(`^id:`)\n\t\tif match.MatchString(row) { n++ }\n\t}\n\treturn n\n}\n",
+        "expect": [
+          {
+            "signal_id": "algo_repeated_alloc_in_hot_loop",
+            "section": "count",
+            "line": 8,
+            "card_id": "card.performance.avoid_repeated_hot_work"
+          }
+        ]
+      },
+      "negative": {
+        "source": "package sample\n\nimport \"regexp\"\n\nfunc count(rows []string) int {\n\tmatch := regexp.MustCompile(`^id:`)\n\tn := 0\n\tfor _, row := range rows {\n\t\tif match.MatchString(row) { n++ }\n\t}\n\treturn n\n}\n",
+        "expect": []
+      },
+      "minimal_refactor_plan": "将固定正则的编译移到循环前，保留条件和计数顺序。"
+    },
+    {
+      "id": "PY-01",
+      "adapter": "python",
+      "path": "src/domain/catalog.py",
+      "intent": "领域层依赖调用协议，不直接装配传输客户端。",
+      "positive": {
+        "source": "import requests\n\ndef lookup(url):\n    return requests.get(url, timeout=(1, 2)).json()\n",
+        "expect": [
+          {
+            "signal_id": "arch_cross_layer_coupling",
+            "section": "import",
+            "line": 1,
+            "card_id": "card.refactoring.narrow_consumer_contracts"
+          }
+        ]
+      },
+      "negative": {
+        "source": "def lookup(client, key):\n    return client.load(key)\n",
+        "expect": []
+      },
+      "minimal_refactor_plan": "由组合入口注入实现 load 的客户端，让领域函数只依赖该调用协议。"
+    },
+    {
+      "id": "PY-02",
+      "adapter": "python",
+      "path": "src/io/report.py",
+      "intent": "文件句柄需要在正常和异常路径均释放。",
+      "positive": {
+        "source": "def read_header(path):\n    source = open(path, encoding=\"utf-8\")\n    return source.readline(1024)\n",
+        "expect": [
+          {
+            "signal_id": "linux_fd_or_resource_leak",
+            "section": "read_header",
+            "line": 2,
+            "card_id": "card.concurrency.scope_resources_and_streams"
+          }
+        ]
+      },
+      "negative": {
+        "source": "def read_header(path):\n    with open(path, encoding=\"utf-8\") as source:\n        return source.readline(1024)\n",
+        "expect": []
+      },
+      "minimal_refactor_plan": "用 with 管理句柄，保留 readline 的 1024 字符上限。"
+    },
+    {
+      "id": "TS-01",
+      "adapter": "typescript",
+      "path": "src/collect.ts",
+      "intent": "集合大小不应直接决定异步任务并发量。",
+      "positive": {
+        "source": "export async function collect(items: string[], read: (x: string) => Promise<string>) {\n  return Promise.all(items.map(read));\n}\n",
+        "expect": [
+          {
+            "signal_id": "conc_unbounded_queue_or_tasks",
+            "section": "collect",
+            "line": 2,
+            "card_id": "card.concurrency.bounded_work_lifecycle"
+          }
+        ]
+      },
+      "negative": {
+        "source": "export async function collect(items: string[], read: (x: string) => Promise<string>) {\n  const output: string[] = [];\n  for (const item of items) {\n    output.push(await read(item));\n  }\n  return output;\n}\n",
+        "expect": []
+      },
+      "minimal_refactor_plan": "逐项等待 read 后再启动下一项，按输入顺序返回结果。"
+    },
+    {
+      "id": "JAVA-01",
+      "adapter": "java",
+      "path": "src/Workers.java",
+      "intent": "固定线程数不能替代任务队列上限。",
+      "positive": {
+        "source": "import java.util.concurrent.*;\n\nfinal class Workers {\n    public ExecutorService makePool() {\n        return Executors.newFixedThreadPool(2);\n    }\n}\n",
+        "expect": [
+          {
+            "signal_id": "conc_unbounded_queue_or_tasks",
+            "section": "makePool",
+            "line": 5,
+            "card_id": "card.concurrency.bounded_work_lifecycle"
+          }
+        ]
+      },
+      "negative": {
+        "source": "import java.util.concurrent.*;\n\nfinal class Workers {\n    public ExecutorService makePool() {\n        return new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS,\n            new ArrayBlockingQueue<>(16), new ThreadPoolExecutor.AbortPolicy());\n    }\n}\n",
+        "expect": []
+      },
+      "minimal_refactor_plan": "保留两条工作线程，用有界队列和显式拒绝策略代替无界队列。"
+    },
+    {
+      "id": "DOCKER-01",
+      "adapter": "dockerfile",
+      "path": "Dockerfile",
+      "intent": "独立部署的常驻服务需要可运行的健康探针。",
+      "positive": {
+        "source": "FROM alpine:3.21\nCOPY service /usr/local/bin/service\nUSER 10001:10001\nENTRYPOINT [\"/usr/local/bin/service\"]\n",
+        "expect": [
+          {
+            "signal_id": "net_lb_healthcheck_or_drain_risk",
+            "section": "HEALTHCHECK",
+            "line": 1,
+            "card_id": "card.observability.readiness_and_drain"
+          }
+        ]
+      },
+      "negative": {
+        "source": "FROM alpine:3.21\nCOPY service /usr/local/bin/service\nUSER 10001:10001\nHEALTHCHECK --timeout=2s CMD [\"/usr/local/bin/service\",\"health\"]\nENTRYPOINT [\"/usr/local/bin/service\"]\n",
+        "expect": []
+      },
+      "minimal_refactor_plan": "给独立运行镜像加带超时的服务健康检查，保留非 root 用户。"
+    },
+    {
+      "id": "COMPOSE-01",
+      "adapter": "docker_compose",
+      "path": "docker-compose.yml",
+      "intent": "共享宿主机上的服务需要可审计的容器资源边界。",
+      "positive": {
+        "source": "services:\n  worker:\n    image: example/worker:1.2\n    healthcheck:\n      test: [CMD, /app/health]\n",
+        "expect": [
+          {
+            "signal_id": "linux_container_cgroup_oom_risk",
+            "section": "service:worker",
+            "line": 2,
+            "card_id": "card.deploy.verify_runtime_resource_limits"
+          }
+        ]
+      },
+      "negative": {
+        "source": "services:\n  worker:\n    image: example/worker:1.2\n    mem_limit: 256m\n    cpus: 0.5\n    healthcheck:\n      test: [CMD, /app/health]\n",
+        "expect": []
+      },
+      "minimal_refactor_plan": "加内存和 CPU 上限，并在部署后读取生效的限制。"
+    },
+    {
+      "id": "NGINX-01",
+      "adapter": "nginx",
+      "path": "nginx.conf",
+      "intent": "反向代理应声明一套显式上游超时预算。",
+      "positive": {
+        "source": "events {}\nhttp {\n  server {\n    location /api/ {\n      proxy_pass http://service;\n    }\n  }\n}\n",
+        "expect": [
+          {
+            "signal_id": "net_missing_timeout",
+            "section": "location:/api/",
+            "line": 4,
+            "card_id": "card.resilience.bound_transport_work"
+          }
+        ]
+      },
+      "negative": {
+        "source": "events {}\nhttp {\n  server {\n    location /api/ {\n      proxy_connect_timeout 1s;\n      proxy_send_timeout 2s;\n      proxy_read_timeout 3s;\n      proxy_pass http://service;\n    }\n  }\n}\n",
+        "expect": []
+      },
+      "minimal_refactor_plan": "为该代理位置声明连接、发送和读取超时，保留原上游地址。"
+    },
+    {
+      "id": "K8S-01",
+      "adapter": "kubernetes",
+      "path": "deploy/workload.yaml",
+      "intent": "负载均衡不应把尚未完成预热的容器作为就绪实例。",
+      "positive": {
+        "source": "apiVersion: v1\nkind: Pod\nmetadata:\n  name: worker\nspec:\n  containers:\n    - name: worker\n      image: example/worker:1.2\n      resources:\n        limits:\n          memory: 256Mi\n          cpu: 500m\n",
+        "expect": [
+          {
+            "signal_id": "net_lb_healthcheck_or_drain_risk",
+            "section": "Pod:worker",
+            "line": 2,
+            "card_id": "card.observability.readiness_and_drain"
+          }
+        ]
+      },
+      "negative": {
+        "source": "apiVersion: v1\nkind: Pod\nmetadata:\n  name: worker\nspec:\n  containers:\n    - name: worker\n      image: example/worker:1.2\n      resources:\n        limits:\n          memory: 256Mi\n          cpu: 500m\n      readinessProbe:\n        httpGet:\n          path: /ready\n          port: 8080\n",
+        "expect": []
+      },
+      "minimal_refactor_plan": "用服务真实接流条件作为就绪探针，保留现有资源限制。"
+    },
+    {
+      "id": "SQL-01",
+      "adapter": "sql",
+      "path": "db/merge.sql",
+      "intent": "相同键的旧事件重放不得覆盖高版本记录。",
+      "positive": {
+        "source": "INSERT INTO observations (source_id, version, value) VALUES ($1, $2, $3)\nON CONFLICT (source_id) DO UPDATE SET version = EXCLUDED.version, value = EXCLUDED.value;\n",
+        "expect": [
+          {
+            "signal_id": "pipe_idempotency_key_overwrite",
+            "section": "sql.upsert",
+            "line": 2,
+            "card_id": "card.storage.preserve_ordered_replay"
+          }
+        ]
+      },
+      "negative": {
+        "source": "INSERT INTO observations (source_id, version, value) VALUES ($1, $2, $3)\nON CONFLICT (source_id) DO UPDATE SET version = EXCLUDED.version, value = EXCLUDED.value\nWHERE observations.version < EXCLUDED.version;\n",
+        "expect": []
+      },
+      "minimal_refactor_plan": "在冲突更新处比较已有版本和传入版本，只允许较新版本覆盖。"
+    },
+    {
+      "id": "SYSCTL-01",
+      "adapter": "sysctl",
+      "path": "sysctl.conf",
+      "intent": "现代内核配置不应启用已移除的 TCP 参数。",
+      "positive": {
+        "source": "# Deployment targets Linux 6.x.\nnet.ipv4.tcp_tw_recycle = 1\nnet.ipv4.tcp_syncookies = 1\n",
+        "expect": [
+          {
+            "signal_id": "linux_kernel_sysctl_risk",
+            "section": "net.ipv4.tcp_tw_recycle",
+            "line": 2,
+            "card_id": "card.deploy.verify_runtime_resource_limits"
+          }
+        ]
+      },
+      "negative": {
+        "source": "# Deployment targets Linux 6.x.\nnet.ipv4.tcp_syncookies = 1\n",
+        "expect": []
+      },
+      "minimal_refactor_plan": "删除目标内核不支持的选项，保留现有且受支持的配置。"
+    },
+    {
+      "id": "GO-02",
+      "adapter": "go",
+      "path": "locks.go",
+      "intent": "不同入口应按相同顺序获取同一组锁。",
+      "minimal_refactor_plan": "改 second 的取锁顺序为先 left 再 right，仍按相反顺序释放。",
+      "positive": {
+        "source": "package sample\n\nimport \"sync\"\n\nvar left, right sync.Mutex\n\nfunc first() {\n left.Lock(); defer left.Unlock()\n right.Lock(); defer right.Unlock()\n}\n\nfunc second() {\n right.Lock(); defer right.Unlock()\n left.Lock(); defer left.Unlock()\n}\n",
+        "expect": [
+          {
+            "signal_id": "conc_lock_order_inversion",
+            "section": "second",
+            "line": 12,
+            "card_id": "card.concurrency.lock_order_and_scope"
+          }
+        ]
+      },
+      "negative": {
+        "source": "package sample\n\nimport \"sync\"\n\nvar left, right sync.Mutex\n\nfunc first() {\n left.Lock(); defer left.Unlock()\n right.Lock(); defer right.Unlock()\n}\n\nfunc second() {\n left.Lock(); defer left.Unlock()\n right.Lock(); defer right.Unlock()\n}\n",
+        "expect": []
+      }
+    },
+    {
+      "id": "SQL-02",
+      "adapter": "sql",
+      "path": "db/maintenance.sql",
+      "intent": "需要显式表锁的事务等待时间应受限。",
+      "minimal_refactor_plan": "在取表锁前设定事务级等待上限，超时后由调用方回滚整个事务。",
+      "positive": {
+        "source": "BEGIN;\nLOCK TABLE observations IN SHARE ROW EXCLUSIVE MODE;\nCOMMIT;\n",
+        "expect": [
+          {
+            "signal_id": "pipe_dirty_write_isolation",
+            "section": "sql.lock_table",
+            "line": 2,
+            "card_id": "card.storage.bound_transaction_lock_wait"
+          }
+        ]
+      },
+      "negative": {
+        "source": "BEGIN;\nSET LOCAL lock_timeout = '1s';\nLOCK TABLE observations IN SHARE ROW EXCLUSIVE MODE;\nCOMMIT;\n",
+        "expect": []
+      }
+    }
+  ]
+}

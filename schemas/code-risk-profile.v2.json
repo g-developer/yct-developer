@@ -1,0 +1,321 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yct-developer.local/schemas/code-risk-profile.v2.json",
+  "title": "CodeRiskProfileV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generation_id",
+    "profiler_version",
+    "stage",
+    "applicable_languages",
+    "allowed_layers",
+    "unlocked_predicates",
+    "detected_components",
+    "repo_stack",
+    "coverage",
+    "fingerprints",
+    "changed_files",
+    "skipped_files",
+    "semantic_query_seed"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "2.1"
+    },
+    "generation_id": {
+      "type": "string",
+      "minLength": 4
+    },
+    "profiler_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "stage": {
+      "type": "string",
+      "enum": [
+        "pre",
+        "in",
+        "post",
+        "review"
+      ]
+    },
+    "applicable_languages": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "go",
+          "java",
+          "python",
+          "typescript",
+          "sql",
+          "c_cpp"
+        ]
+      }
+    },
+    "allowed_layers": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "os_kernel",
+          "network_stack",
+          "compiler_runtime",
+          "storage_engine",
+          "backend_service",
+          "frontend_ui",
+          "build_tooling"
+        ]
+      }
+    },
+    "unlocked_predicates": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "detected_components": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "从本次变更文件导入、标准库映射与调用链确定性识别的强组件证据",
+      "items": {
+        "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/ComponentV2"
+      }
+    },
+    "repo_stack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "frameworks",
+        "datastores",
+        "messaging",
+        "runtime_versions"
+      ],
+      "properties": {
+        "frameworks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "datastores": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "messaging": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "runtime_versions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cross_file",
+        "sql",
+        "orm_detected",
+        "languages_profiled"
+      ],
+      "properties": {
+        "cross_file": {
+          "type": "string",
+          "enum": [
+            "full",
+            "partial",
+            "degraded",
+            "unavailable"
+          ]
+        },
+        "sql": {
+          "type": "string",
+          "enum": [
+            "full",
+            "partial",
+            "unsupported",
+            "not_applicable"
+          ]
+        },
+        "orm_detected": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "gorm",
+              "ent",
+              "sqlx",
+              "sqlc",
+              "squirrel",
+              "sqlalchemy",
+              "prisma",
+              "hibernate",
+              "mybatis"
+            ]
+          }
+        },
+        "languages_profiled": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "go",
+              "java",
+              "python",
+              "typescript",
+              "sql"
+            ]
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "fingerprints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "confidence",
+          "evidence_sites"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/FingerprintV2"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium"
+            ]
+          },
+          "evidence_sites": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "site_id",
+                "file",
+                "line",
+                "snippet"
+              ],
+              "properties": {
+                "site_id": {
+                  "type": "string",
+                  "minLength": 4
+                },
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "symbol": {
+                  "type": "string"
+                },
+                "qualified_symbol": {
+                  "type": "string"
+                },
+                "construct_identity": {
+                  "type": "string"
+                },
+                "snippet": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "related_ddl_tables": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "changed_files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "skipped_files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "classification",
+          "provenance",
+          "reason"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "generated_code",
+              "minified_or_bundle",
+              "vendored_or_third_party",
+              "test_or_fixture",
+              "docs_only"
+            ]
+          },
+          "provenance": {
+            "type": "string",
+            "enum": [
+              "first_party",
+              "third_party",
+              "generated",
+              "unknown"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 4
+          }
+        }
+      }
+    },
+    "semantic_query_seed": {
+      "type": "string",
+      "maxLength": 2000
+    }
+  }
+}

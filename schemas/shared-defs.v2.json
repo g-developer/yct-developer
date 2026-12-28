@@ -1,0 +1,433 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yct-developer.local/schemas/shared-defs.v2.json",
+  "title": "YCTSharedDefsV2",
+  "description": "由 catalog/v2-scenes.yaml、catalog/v2-components.yaml 与 catalog/v2-fingerprint-unlocks.yaml 机械生成的单一真源共享 $defs；严禁在下游 Schema 中手抄 50 场景枚举。",
+  "$defs": {
+    "SceneTagV2": {
+      "type": "string",
+      "enum": [
+        "storage.schema_migration",
+        "storage.upsert_partial_write",
+        "storage.temporal_history_audit",
+        "storage.tx_and_locking",
+        "storage.pagination_and_indexing",
+        "contract.api_wire_compat",
+        "contract.protobuf_schema_evo",
+        "contract.state_machine_exhaustiveness",
+        "contract.idempotency_and_outbox",
+        "contract.error_code_semantics",
+        "cache.negative_and_invalidation",
+        "cache.hotkey_and_stampede",
+        "cache.local_vs_distributed",
+        "cache.cluster_and_bigkey",
+        "cache.http_cdn_caching",
+        "concurrency.lock_granularity_and_io",
+        "concurrency.worker_pool_and_backpressure",
+        "concurrency.goroutine_lifecycle_and_cancel",
+        "concurrency.shared_state_race",
+        "concurrency.subprocess_and_pipe",
+        "resilience.timeout_and_retry",
+        "resilience.circuit_breaker_and_bulkhead",
+        "resilience.graceful_shutdown_and_drain",
+        "resilience.queue_and_dlq_recovery",
+        "resilience.rate_limit_and_degradation",
+        "security.authn_authz_boundary",
+        "security.secret_and_crypto",
+        "security.file_path_and_archive",
+        "security.injection_and_input_validation",
+        "security.ssrf_and_egress_control",
+        "performance.batch_and_n_plus_1",
+        "performance.streaming_and_payload_bounds",
+        "performance.memory_and_pool_reuse",
+        "performance.connection_pool_sizing",
+        "performance.numeric_precision_and_time",
+        "observability.structured_logging_and_redaction",
+        "observability.metrics_cardinality_and_slo",
+        "observability.distributed_tracing_propagation",
+        "observability.healthcheck_and_readiness",
+        "observability.incident_triage_and_diagnostics",
+        "testing.concurrency_and_race_testing",
+        "testing.contract_and_migration_testing",
+        "testing.flaky_and_time_determinism",
+        "testing.failure_injection_and_chaos",
+        "testing.regression_and_boundary_cases",
+        "refactoring.module_boundary_and_decoupling",
+        "refactoring.legacy_strangler_and_dual_run",
+        "deploy.container_and_runtime_limits",
+        "deploy.zero_downtime_rollout_and_rollback",
+        "deploy.config_and_feature_flags"
+      ]
+    },
+    "SceneDomainV2": {
+      "type": "string",
+      "description": "由 50 个 scene_tag 首段前缀机械推导的 11 个工程域（DEC-07）",
+      "enum": [
+        "storage",
+        "contract",
+        "cache",
+        "concurrency",
+        "resilience",
+        "security",
+        "performance",
+        "observability",
+        "testing",
+        "refactoring",
+        "deploy"
+      ]
+    },
+    "CardFamilyV2": {
+      "type": "string",
+      "description": "与 11 工程域 1:1 对齐 + core_baseline（兼容加载器将 v1.1 旧 family_id 映射至本枚举）",
+      "enum": [
+        "storage",
+        "contract",
+        "cache",
+        "concurrency",
+        "resilience",
+        "security",
+        "performance",
+        "observability",
+        "testing",
+        "refactoring",
+        "deploy",
+        "core_baseline"
+      ]
+    },
+    "DeterministicFingerprintV2": {
+      "type": "string",
+      "description": "19 类具备确定性 AST/SSA/SQL/Types 提取器的风险指纹（排除 retrieval_only 的 non_idempotent_retry_side_effect）",
+      "enum": [
+        "sql_upsert_partial_overwrite",
+        "temporal_history_in_place_mutation",
+        "tx_boundary_and_rollback_ctx",
+        "batch_n_plus_1_io",
+        "unbounded_query_or_pagination",
+        "nested_timeout_truncation",
+        "missing_deadline_propagation",
+        "negative_result_caching",
+        "cache_db_race_invalidation",
+        "unbounded_subprocess_pipe",
+        "goroutine_panic_isolation",
+        "lock_across_blocking_io",
+        "cross_layer_state_routing",
+        "silent_fail_closed_drop",
+        "public_wire_compat_mutation",
+        "symlink_traversal_guard",
+        "secret_or_auth_boundary",
+        "precision_and_time_boundary",
+        "unbounded_payload_memory"
+      ]
+    },
+    "FingerprintV2": {
+      "type": "string",
+      "description": "全部 20 类登记风险指纹（19 确定性 + 1 retrieval_only）",
+      "enum": [
+        "sql_upsert_partial_overwrite",
+        "temporal_history_in_place_mutation",
+        "tx_boundary_and_rollback_ctx",
+        "batch_n_plus_1_io",
+        "unbounded_query_or_pagination",
+        "nested_timeout_truncation",
+        "missing_deadline_propagation",
+        "negative_result_caching",
+        "cache_db_race_invalidation",
+        "unbounded_subprocess_pipe",
+        "goroutine_panic_isolation",
+        "lock_across_blocking_io",
+        "cross_layer_state_routing",
+        "silent_fail_closed_drop",
+        "public_wire_compat_mutation",
+        "symlink_traversal_guard",
+        "secret_or_auth_boundary",
+        "precision_and_time_boundary",
+        "unbounded_payload_memory",
+        "non_idempotent_retry_side_effect"
+      ]
+    },
+    "ComponentV2": {
+      "type": "string",
+      "enum": [
+        "sql_generic",
+        "postgres",
+        "mysql",
+        "mysql_innodb",
+        "sqlite",
+        "redis",
+        "redis_sentinel",
+        "mongodb",
+        "local_cache",
+        "http_cache",
+        "http_client",
+        "http_server",
+        "rpc_client",
+        "grpc",
+        "mq_broker",
+        "subprocess",
+        "archive",
+        "file_io",
+        "concurrency",
+        "serialization",
+        "auth_jwt",
+        "tls_crypto",
+        "docker",
+        "dom_browser",
+        "gin",
+        "spring",
+        "fastapi",
+        "react",
+        "nextjs"
+      ]
+    },
+    "LifecycleEventV2": {
+      "type": "string",
+      "enum": [
+        "S0_SESSION_INIT",
+        "S1_INTENT_RECEIVED",
+        "S2_CONTRACT_TOUCHED",
+        "S3_CODING_IN_FLIGHT",
+        "S4_DEBUGGING_FAILURE",
+        "S5_PRE_DELIVERY_STOP"
+      ]
+    },
+    "ErrorSignatureV2": {
+      "type": "string",
+      "description": "11 类确定性错误签名（v1.2.1 将原 deadlock 按语言/组件拆分为 go_runtime_deadlock 与 sql_tx_deadlock）",
+      "enum": [
+        "data_race",
+        "go_runtime_deadlock",
+        "sql_tx_deadlock",
+        "context_deadline_exceeded",
+        "upstream_timeout_orphan",
+        "sql_no_rows",
+        "sql_constraint_or_lock",
+        "connection_reset_or_refused",
+        "oom_or_panic",
+        "flaky_or_test_timeout",
+        "serialization_or_schema_error"
+      ]
+    },
+    "ApplicableLanguageV2": {
+      "type": "string",
+      "enum": [
+        "any",
+        "go",
+        "java",
+        "python",
+        "typescript",
+        "sql",
+        "c_cpp"
+      ]
+    },
+    "CardStackV2": {
+      "type": "string",
+      "description": "卡片技术栈维度（lang_agnostic 表示跨语言通用高阶架构/系统调优卡）",
+      "enum": [
+        "lang_agnostic",
+        "go",
+        "java",
+        "python",
+        "typescript",
+        "sql",
+        "c_cpp",
+        "infra"
+      ]
+    },
+    "CrossLangSignalV2": {
+      "type": "string",
+      "description": "跨语言与基础设施统一高阶信号闭合枚举（覆盖架构/Linux/网络负载均衡/并发死锁/算法热点/多源数据管道6大域）",
+      "enum": [
+        "arch_overlong_function",
+        "arch_high_cyclomatic_complexity",
+        "arch_excessive_fan_out",
+        "arch_cross_layer_coupling",
+        "arch_large_branch_chain",
+        "arch_interface_bloat",
+        "linux_fd_or_resource_leak",
+        "linux_unbounded_pipe_or_process",
+        "linux_unbounded_memory_or_io",
+        "linux_container_cgroup_oom_risk",
+        "linux_kernel_sysctl_risk",
+        "net_missing_timeout",
+        "net_conn_pool_or_keepalive_missing",
+        "net_retry_storm_or_no_backoff",
+        "net_missing_circuit_breaker_or_backpressure",
+        "net_lb_healthcheck_or_drain_risk",
+        "conc_lock_order_inversion",
+        "conc_io_under_lock",
+        "conc_unbounded_queue_or_tasks",
+        "conc_task_leak_or_missing_cancel",
+        "go_mutex_copy_or_defer_leak",
+        "algo_nested_lookup_in_loop",
+        "algo_repeated_alloc_in_hot_loop",
+        "algo_large_container_degradation",
+        "pipe_silent_null_fallback",
+        "pipe_multi_source_metric_drift",
+        "pipe_idempotency_key_overwrite",
+        "pipe_watermark_rollback",
+        "pipe_late_out_of_order_data",
+        "pipe_dirty_write_isolation"
+      ]
+    },
+    "CooldownScopeV2": {
+      "type": "string",
+      "enum": [
+        "once_per_session",
+        "once_per_file",
+        "once_per_site",
+        "on_reintroduce"
+      ]
+    },
+    "GitTreeShaV2": {
+      "type": "string",
+      "description": "兼容 SHA-1（40 位）与 SHA-256（64 位）Git 对象格式仓库的树摘要",
+      "pattern": "^([a-f0-9]{40}|[a-f0-9]{64})$"
+    },
+    "KnownTrackABlockRuleIDV2": {
+      "type": "string",
+      "description": "附录 A-1 中 v2 允许取 block 严重度的 22 条 KnownRuleIDs 闭合子集",
+      "enum": [
+        "prior_art_check",
+        "plan_completeness",
+        "lsp_contract_risk",
+        "go_mutex_copy",
+        "sql_string_concat_risk",
+        "export_signature_break",
+        "unbounded_read_all",
+        "dependency_layer_violation",
+        "weak_crypto_rand",
+        "multi_lang_security",
+        "missing_tests_for_changed_code",
+        "build_and_vet",
+        "affected_unit_tests",
+        "targeted_race_on_concurrent_pkg",
+        "io_inside_lock",
+        "parse_or_io_error",
+        "git_scope_error",
+        "pre_rule_resolution_missing",
+        "pre_design_redteam_finding",
+        "tx_rollback_cancellable_ctx",
+        "zip_bomb_header_or_unbounded_read",
+        "hardcoded_fallback_secret"
+      ]
+    },
+    "ClaimV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim_id",
+        "text",
+        "origin",
+        "is_core",
+        "support"
+      ],
+      "properties": {
+        "claim_id": {
+          "type": "string",
+          "pattern": "^c[0-9]+$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 10
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "book_quote",
+            "maintainer_derivation",
+            "project_policy"
+          ]
+        },
+        "is_core": {
+          "type": "boolean"
+        },
+        "support": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ref_idx",
+              "level"
+            ],
+            "properties": {
+              "ref_idx": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "direct",
+                  "partial",
+                  "context"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "const": "book_quote"
+              }
+            },
+            "required": [
+              "origin"
+            ]
+          },
+          "then": {
+            "properties": {
+              "support": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "SourceRefV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "body_sha256",
+        "book_title",
+        "original_location",
+        "quote_excerpt"
+      ],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 4
+        },
+        "body_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "book_title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "original_location": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote_excerpt": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 260
+        },
+        "display_evidence_unit": {
+          "type": "string"
+        },
+        "display_legacy_rule_id": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

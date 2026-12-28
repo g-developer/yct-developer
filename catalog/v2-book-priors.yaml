@@ -1,0 +1,699 @@
+version: "2.0"
+total_books: 109
+pure_c_cpp_isolated_count: 7
+books:
+  # ==================== 7 Pure C/C++ Books (Isolated to c_cpp, 2,948 unique / 10,873 v1 points) ====================
+  - book_title: "C++-Primer-Plus-第5版"
+    source_id: "src_20261212_212632"
+    abstraction_layer: compiler_runtime
+    default_languages: [c_cpp]
+    default_tech_components: []
+    default_scope: language
+    force_language_override: true
+    pure_c_cpp_isolated: true
+  - book_title: "数据结构与算法分析-C语言描述-第2版"
+    source_id: "src_20261212_212653"
+    abstraction_layer: compiler_runtime
+    default_languages: [c_cpp]
+    default_tech_components: []
+    default_scope: language
+    domain_tags: [algorithms]
+    force_language_override: true
+    pure_c_cpp_isolated: true
+  - book_title: "C++编程思想-第1卷"
+    source_id: "src_20261212_212643"
+    abstraction_layer: compiler_runtime
+    default_languages: [c_cpp]
+    default_tech_components: []
+    default_scope: language
+    force_language_override: true
+    pure_c_cpp_isolated: true
+  - book_title: "C语言接口与实现"
+    source_id: "src_20261212_212605"
+    abstraction_layer: compiler_runtime
+    default_languages: [c_cpp]
+    default_tech_components: []
+    default_scope: language
+    force_language_override: true
+    pure_c_cpp_isolated: true
+  - book_title: "C程序设计语言-第2版"
+    source_id: "src_20261212_154326"
+    abstraction_layer: compiler_runtime
+    default_languages: [c_cpp]
+    default_tech_components: []
+    default_scope: language
+    force_language_override: true
+    pure_c_cpp_isolated: true
+  - book_title: "C专家编程"
+    source_id: "src_20261212_154320"
+    abstraction_layer: compiler_runtime
+    default_languages: [c_cpp]
+    default_tech_components: []
+    default_scope: language
+    force_language_override: true
+    pure_c_cpp_isolated: true
+  - book_title: "C陷阱与缺陷"
+    source_id: "src_20261212_212610"
+    abstraction_layer: compiler_runtime
+    default_languages: [c_cpp]
+    default_tech_components: []
+    default_scope: language
+    force_language_override: true
+    pure_c_cpp_isolated: true
+
+  # ==================== Compiler & Runtime Internals (6 additional books) ====================
+  - book_title: "编译原理-第2版"
+    source_id: "src_20261212_154343"
+    abstraction_layer: compiler_runtime
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: runtime_internals
+  - book_title: "程序员的自我修养-链接-装载与库"
+    source_id: "src_20261211_215653"
+    abstraction_layer: compiler_runtime
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: runtime_internals
+  - book_title: "计算的本质-深入剖析程序和计算机"
+    source_id: "src_20261212_154359"
+    abstraction_layer: compiler_runtime
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: runtime_internals
+  - book_title: "Python源码剖析"
+    source_id: "src_20260924_165227"
+    abstraction_layer: compiler_runtime
+    default_languages: [python]
+    default_tech_components: []
+    default_scope: runtime_internals
+  - book_title: "Go源码剖析"
+    source_id: "src_20260924_165220_001"
+    abstraction_layer: compiler_runtime
+    default_languages: [go]
+    default_tech_components: [concurrency]
+    default_scope: runtime_internals
+  - book_title: "Go学习笔记-第6版下卷"
+    source_id: "src_20260924_165220"
+    abstraction_layer: compiler_runtime
+    default_languages: [go]
+    default_tech_components: [concurrency]
+    default_scope: runtime_internals
+
+  # ==================== OS & Kernel (9 books) ====================
+  - book_title: "深入Linux内核架构"
+    source_id: "src_20261212_075701"
+    abstraction_layer: os_kernel
+    default_languages: [any]
+    default_tech_components: [concurrency, file_io]
+    default_scope: runtime_internals
+  - book_title: "现代操作系统-第3版"
+    source_id: "src_20261212_130006"
+    abstraction_layer: os_kernel
+    default_languages: [any]
+    default_tech_components: [concurrency, file_io]
+    default_scope: runtime_internals
+  - book_title: "UNIX环境高级编程-第三版"
+    source_id: "src_20261212_031624"
+    abstraction_layer: os_kernel
+    default_languages: [any]
+    default_tech_components: [file_io, subprocess, concurrency]
+    default_scope: runtime_internals
+  - book_title: "深入理解计算机系统"
+    source_id: "src_20261212_125900"
+    abstraction_layer: os_kernel
+    default_languages: [any]
+    default_tech_components: [concurrency, file_io]
+    default_scope: runtime_internals
+  - book_title: "深入理解linux内核-第三版"
+    source_id: "src_20261212_130033"
+    abstraction_layer: os_kernel
+    default_languages: [any]
+    default_tech_components: [concurrency, file_io]
+    default_scope: runtime_internals
+  - book_title: "UNIX编程艺术"
+    source_id: "src_20261212_075417"
+    abstraction_layer: os_kernel
+    default_languages: [any]
+    default_tech_components: [subprocess, file_io]
+    default_scope: domain
+  - book_title: "Linux内核设计与实现-第三版"
+    source_id: "src_20261212_031600"
+    abstraction_layer: os_kernel
+    default_languages: [any]
+    default_tech_components: [concurrency]
+    default_scope: runtime_internals
+  - book_title: "编码-隐匿在计算机软硬件背后的语言"
+    source_id: "src_20261212_130014"
+    abstraction_layer: os_kernel
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: runtime_internals
+  - book_title: "linux-kernel-scenario-analysis"
+    source_id: "src_20260922_153859"
+    abstraction_layer: os_kernel
+    default_languages: [any]
+    default_tech_components: [concurrency]
+    default_scope: runtime_internals
+
+  # ==================== Network Stack (8 books) ====================
+  - book_title: "TCP_IP详解卷2-实现"
+    source_id: "src_20261212_075405"
+    abstraction_layer: network_stack
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: runtime_internals
+  - book_title: "UNIX网络编程卷1-套接字API"
+    source_id: "src_20261212_075614"
+    abstraction_layer: network_stack
+    default_languages: [any]
+    default_tech_components: [http_client, http_server]
+    default_scope: domain
+  - book_title: "HTTP权威指南"
+    source_id: "src_20261211_202746"
+    abstraction_layer: network_stack
+    default_languages: [any]
+    default_tech_components: [http_client, http_server, http_cache]
+    default_scope: domain
+  - book_title: "深入理解Nginx-模块开发与架构解析-第2版"
+    source_id: "src_20261211_202805"
+    abstraction_layer: network_stack
+    default_languages: [any]
+    default_tech_components: [http_server, http_cache]
+    default_scope: runtime_internals
+  - book_title: "TCP_IP详解卷1-协议"
+    source_id: "src_20261212_031552"
+    abstraction_layer: network_stack
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: domain
+  - book_title: "UNIX网络编程卷2-进程间通信"
+    source_id: "src_20261212_075628"
+    abstraction_layer: network_stack
+    default_languages: [any]
+    default_tech_components: [concurrency, subprocess]
+    default_scope: domain
+  - book_title: "TCP_IP详解卷3-TCP事务协议-HTTP-NNTP和UNIX域协议"
+    source_id: "src_20261212_031630"
+    abstraction_layer: network_stack
+    default_languages: [any]
+    default_tech_components: [http_client, http_server]
+    default_scope: domain
+  - book_title: "图解HTTP"
+    source_id: "src_20261211_164609"
+    abstraction_layer: network_stack
+    default_languages: [any]
+    default_tech_components: [http_client, http_server, http_cache, tls_crypto]
+    default_scope: domain
+
+  # ==================== Storage Engine (13 books) ====================
+  - book_title: "高性能MySQL-第3版-中文版"
+    source_id: "src_20261210_224936"
+    abstraction_layer: storage_engine
+    default_languages: [any]
+    default_tech_components: [mysql, mysql_innodb, sql_generic]
+    default_scope: domain
+  - book_title: "Redis开发与运维"
+    source_id: "src_20261210_225010"
+    abstraction_layer: storage_engine
+    default_languages: [any]
+    default_tech_components: [redis, redis_sentinel]
+    default_scope: domain
+  - book_title: "Redis实战"
+    source_id: "src_20261210_224855"
+    abstraction_layer: storage_engine
+    default_languages: [any]
+    default_tech_components: [redis]
+    default_scope: domain
+  - book_title: "MySQL性能调优与架构设计"
+    source_id: "src_20261210_224948"
+    abstraction_layer: storage_engine
+    default_languages: [any]
+    default_tech_components: [mysql, mysql_innodb, sql_generic]
+    default_scope: domain
+  - book_title: "Redis设计与实现"
+    source_id: "src_20261210_224915"
+    abstraction_layer: storage_engine
+    default_languages: [any]
+    default_tech_components: [redis]
+    default_scope: domain
+  - book_title: "MongoDB权威指南"
+    source_id: "src_20261211_233053"
+    abstraction_layer: storage_engine
+    default_languages: [any]
+    default_tech_components: [mongodb]
+    default_scope: domain
+  - book_title: "SQL基础教程"
+    source_id: "src_20261210_224859"
+    abstraction_layer: storage_engine
+    default_languages: [any]
+    default_tech_components: [sql_generic]
+    default_scope: domain
+  - book_title: "深入学习MongoDB"
+    source_id: "src_20261211_233056"
+    abstraction_layer: storage_engine
+    default_languages: [any]
+    default_tech_components: [mongodb]
+    default_scope: domain
+  - book_title: "MongoDB实战"
+    source_id: "src_20261211_233049"
+    abstraction_layer: storage_engine
+    default_languages: [any]
+    default_tech_components: [mongodb]
+    default_scope: domain
+  - book_title: "MySQL技术内幕-InnoDB存储引擎"
+    source_id: "src_20260924_165224"
+    abstraction_layer: storage_engine
+    default_languages: [any]
+    default_tech_components: [mysql, mysql_innodb, sql_generic]
+    default_scope: domain
+  - book_title: "MySQL必知必会"
+    source_id: "src_20260924_165223_003"
+    abstraction_layer: storage_engine
+    default_languages: [any]
+    default_tech_components: [mysql, sql_generic]
+    default_scope: domain
+  - book_title: "SQL学习指南"
+    source_id: "src_20260924_165224_001"
+    abstraction_layer: storage_engine
+    default_languages: [any]
+    default_tech_components: [sql_generic]
+    default_scope: domain
+  - book_title: "Redis入门指南-第2版"
+    source_id: "src_20260924_165228"
+    abstraction_layer: storage_engine
+    default_languages: [any]
+    default_tech_components: [redis]
+    default_scope: domain
+
+  # ==================== Algorithms & CS (9 books mapped to backend_service + domain_tags:[algorithms]) ====================
+  - book_title: "算法-第4版"
+    source_id: "src_20261213_105500"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+    domain_tags: [algorithms]
+  - book_title: "算法导论-第2版"
+    source_id: "src_20261212_212742"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+    domain_tags: [algorithms]
+  - book_title: "数据结构与算法分析-Java语言描述"
+    source_id: "src_20261212_212704"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+    domain_tags: [algorithms]
+  - book_title: "计算机程序的构造和解释-第2版"
+    source_id: "src_20261212_154353"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+    domain_tags: [algorithms]
+  - book_title: "算法设计与分析-第3版"
+    source_id: "src_20261212_212756"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+    domain_tags: [algorithms]
+  - book_title: "编程珠玑-第2版"
+    source_id: "src_20261213_131533"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+    domain_tags: [algorithms]
+  - book_title: "剑指offer名企面试官精讲典型编程题"
+    source_id: "src_20261212_212556"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+    domain_tags: [algorithms]
+  - book_title: "编程之美-微软技术面试心得"
+    source_id: "src_20261213_120214"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+    domain_tags: [algorithms]
+  - book_title: "算法心得-高效算法的奥秘-第2版"
+    source_id: "src_20261212_212747"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+    domain_tags: [algorithms]
+
+  # ==================== Build & Tooling (5 books) ====================
+  - book_title: "Docker容器与容器云-第2版"
+    source_id: "src_20261211_123536"
+    abstraction_layer: build_tooling
+    default_languages: [any]
+    default_tech_components: [docker]
+    default_scope: domain
+  - book_title: "Docker从入门到实践-第3版"
+    source_id: "src_20261211_092222"
+    abstraction_layer: build_tooling
+    default_languages: [any]
+    default_tech_components: [docker]
+    default_scope: domain
+  - book_title: "ProGit中文版"
+    source_id: "src_20261211_215645"
+    abstraction_layer: build_tooling
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: domain
+  - book_title: "GitHub入门与实践"
+    source_id: "src_20261211_215641"
+    abstraction_layer: build_tooling
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: domain
+  - book_title: "跟我一起写makefile"
+    source_id: "src_20261212_130038"
+    abstraction_layer: build_tooling
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: domain
+
+  # ==================== Frontend UI & Browser (15 books) ====================
+  - book_title: "Web性能权威指南"
+    source_id: "src_20261211_164605"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: [dom_browser, http_client, http_cache]
+    default_scope: domain
+  - book_title: "JavaScript高级程序设计-第3版"
+    source_id: "src_20260924_165222_001"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: [dom_browser]
+    default_scope: language
+  - book_title: "JavaScript权威指南-第6版"
+    source_id: "src_20260924_165221_001"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: [dom_browser]
+    default_scope: language
+  - book_title: "高性能网站建设指南"
+    source_id: "src_20261211_192751"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: [dom_browser, http_cache]
+    default_scope: domain
+  - book_title: "你不知道的JavaScript-中卷"
+    source_id: "src_20260924_165223"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: []
+    default_scope: language
+  - book_title: "JavaScript设计模式"
+    source_id: "src_20260924_165221_002"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: []
+    default_scope: language
+  - book_title: "JavaScript_DOM编程艺术"
+    source_id: "src_20260924_165220_006"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: [dom_browser]
+    default_scope: language
+  - book_title: "JavaScript语言精粹"
+    source_id: "src_20260924_165222"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: []
+    default_scope: language
+  - book_title: "你不知道的JavaScript-下卷"
+    source_id: "src_20260924_165222_004"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: []
+    default_scope: language
+  - book_title: "JavaScript函数式编程"
+    source_id: "src_20260924_165221"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: []
+    default_scope: language
+  - book_title: "你不知道的JavaScript-上卷"
+    source_id: "src_20260924_165222_003"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: []
+    default_scope: language
+  - book_title: "精通JavaScript"
+    source_id: "src_20260924_165223_002"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: [dom_browser]
+    default_scope: language
+  - book_title: "javascript面向对象编程"
+    source_id: "src_20260924_165222_002"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: []
+    default_scope: language
+  - book_title: "基于MVC的JavaScript_Web富应用开发"
+    source_id: "src_20260924_165223_001"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: [dom_browser]
+    default_scope: domain
+  - book_title: "JavaScript设计模式与开发实践"
+    source_id: "src_20260924_165221_003"
+    abstraction_layer: frontend_ui
+    default_languages: [typescript]
+    default_tech_components: []
+    default_scope: language
+
+  # ==================== Backend Service, Architecture & Language Engineering (37 books) ====================
+  - book_title: "企业应用架构模式"
+    source_id: "src_20261211_095604"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: [sql_generic, http_server]
+    default_scope: universal
+  - book_title: "企业集成模式-设计-构建及部署消息传递解决方案"
+    source_id: "src_20261211_123552"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: [mq_broker, rpc_client]
+    default_scope: universal
+  - book_title: "深入浅出Node.js"
+    source_id: "src_20261210_224848"
+    abstraction_layer: backend_service
+    default_languages: [typescript]
+    default_tech_components: [http_server, concurrency, file_io]
+    default_scope: language
+  - book_title: "Node学习指南"
+    source_id: "src_20261210_224905"
+    abstraction_layer: backend_service
+    default_languages: [typescript]
+    default_tech_components: [http_server, file_io]
+    default_scope: language
+  - book_title: "代码大全"
+    source_id: "src_20260924_165218"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "Java编程思想-第4版"
+    source_id: "src_20260924_165220_005"
+    abstraction_layer: backend_service
+    default_languages: [java]
+    default_tech_components: [concurrency]
+    default_scope: language
+  - book_title: "微服务设计"
+    source_id: "src_20261211_123541"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: [http_client, http_server, rpc_client, mq_broker]
+    default_scope: universal
+  - book_title: "effective-java-3rd-bilingual"
+    source_id: "src_20260922_132929"
+    abstraction_layer: backend_service
+    default_languages: [java]
+    default_tech_components: [concurrency, serialization]
+    default_scope: language
+  - book_title: "大型网站技术架构-核心原理与案例分析"
+    source_id: "src_20261211_123556"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: [http_server, local_cache, mq_broker]
+    default_scope: universal
+  - book_title: "程序员修炼之道-从小工到专家"
+    source_id: "src_20261211_202818"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "PythonCookbook"
+    source_id: "src_20260924_165226_003"
+    abstraction_layer: backend_service
+    default_languages: [python]
+    default_tech_components: [concurrency, file_io, serialization]
+    default_scope: language
+  - book_title: "Effective-Java中文版-第2版"
+    source_id: "src_20260924_165220_004"
+    abstraction_layer: backend_service
+    default_languages: [java]
+    default_tech_components: [concurrency, serialization]
+    default_scope: language
+  - book_title: "程序设计实践"
+    source_id: "src_20260923_125600"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "代码整洁之道"
+    source_id: "src_20260924_165218_001"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "go程序设计语言"
+    source_id: "src_20260924_165220_003"
+    abstraction_layer: backend_service
+    default_languages: [go]
+    default_tech_components: [concurrency, http_client, http_server]
+    default_scope: language
+  - book_title: "设计模式之禅"
+    source_id: "src_20260924_165219_003"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "修改代码的艺术"
+    source_id: "src_20260924_165218_002"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "HeadFirst设计模式"
+    source_id: "src_20260924_165219_002"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "七周七语言-理解多种编程范型"
+    source_id: "src_20261211_202810"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: [concurrency]
+    default_scope: universal
+  - book_title: "Python基础教程-第2版"
+    source_id: "src_20260924_165226_004"
+    abstraction_layer: backend_service
+    default_languages: [python]
+    default_tech_components: [file_io]
+    default_scope: language
+  - book_title: "Node与Express开发"
+    source_id: "src_20260924_165226"
+    abstraction_layer: backend_service
+    default_languages: [typescript]
+    default_tech_components: [http_server]
+    default_scope: domain
+  - book_title: "重构-改善既有代码的设计"
+    source_id: "src_20260924_165219"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "python核心编程"
+    source_id: "src_20260924_165227_002"
+    abstraction_layer: backend_service
+    default_languages: [python]
+    default_tech_components: [concurrency, http_client]
+    default_scope: language
+  - book_title: "高效程序员的45个习惯"
+    source_id: "src_20261211_215657"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "设计模式-可复用面向对象软件的基础"
+    source_id: "src_20260924_165219_004"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "Python编程-从入门到实践"
+    source_id: "src_20260924_165227_001"
+    abstraction_layer: backend_service
+    default_languages: [python]
+    default_tech_components: [file_io]
+    default_scope: language
+  - book_title: "领域驱动设计-软件核心复杂性应对之道"
+    source_id: "src_20260924_165219_001"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "程序员的职业素养"
+    source_id: "src_20261211_215636"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "编写可读代码的艺术"
+    source_id: "src_20260923_122020"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "测试驱动开发"
+    source_id: "src_20260924_165228_001"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "程序设计方法"
+    source_id: "src_20260924_165218_003"
+    abstraction_layer: backend_service
+    default_languages: [any]
+    default_tech_components: []
+    default_scope: universal
+  - book_title: "Go语言实战"
+    source_id: "src_20260924_165220_002"
+    abstraction_layer: backend_service
+    default_languages: [go]
+    default_tech_components: [concurrency, http_client, http_server]
+    default_scope: language
+  - book_title: "Node.js实战"
+    source_id: "src_20260924_165225"
+    abstraction_layer: backend_service
+    default_languages: [typescript]
+    default_tech_components: [http_server]
+    default_scope: language
+  - book_title: "了不起的Node.js"
+    source_id: "src_20260924_165226_002"
+    abstraction_layer: backend_service
+    default_languages: [typescript]
+    default_tech_components: [http_server]
+    default_scope: language
+  - book_title: "Go学习笔记-第4版"
+    source_id: "src_20260924_165219_005"
+    abstraction_layer: backend_service
+    default_languages: [go]
+    default_tech_components: [concurrency]
+    default_scope: language
+  - book_title: "Node即学即用"
+    source_id: "src_20260924_165226_001"
+    abstraction_layer: backend_service
+    default_languages: [typescript]
+    default_tech_components: [http_server]
+    default_scope: language
+  - book_title: "Node.js开发指南"
+    source_id: "src_20260924_165225_001"
+    abstraction_layer: backend_service
+    default_languages: [typescript]
+    default_tech_components: [http_server]
+    default_scope: language

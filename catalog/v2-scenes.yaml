@@ -1,0 +1,416 @@
+version: "2.1"
+total_scenes: 50
+domain_derivation_rule: "first_segment_prefix"
+generated_schema_defs: "schemas/shared-defs.v2.json#/$defs/SceneTagV2"
+domains:
+  storage:
+    - tag: storage.schema_migration
+      default_events: [S1_INTENT_RECEIVED, S2_CONTRACT_TOUCHED]
+      disambiguation: "表结构 DDL 演进、在线索引与回滚兼容；不含业务查询分页或历史快照语义"
+      excludes: [storage.temporal_history_audit, storage.pagination_and_indexing]
+      path_hints: ["**/migrations/*.sql", "**/schema/*.sql"]
+      import_hints: ["database/sql", "github.com/golang-migrate/migrate"]
+      fingerprint_hints: []
+      summary: "表结构演进、零停机 DDL、回滚兼容与索引在线变更"
+    - tag: storage.upsert_partial_write
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT]
+      disambiguation: "当前状态表 ON CONFLICT/MERGE 部分更新防零值覆写；不含历史快照表"
+      excludes: [storage.temporal_history_audit]
+      path_hints: ["**/repo/*.go", "**/store/*.go", "**/*dao*.go"]
+      import_hints: ["database/sql", "github.com/jackc/pgx"]
+      fingerprint_hints: [sql_upsert_partial_overwrite]
+      summary: "ON CONFLICT / MERGE 部分更新防零值覆盖与空字段保护"
+    - tag: storage.temporal_history_audit
+      default_events: [S2_CONTRACT_TOUCHED, S3_CODING_IN_FLIGHT]
+      disambiguation: "历史事件快照与有效时间窗不可变性；不含当前态 Upsert"
+      excludes: [storage.upsert_partial_write]
+      path_hints: ["**/*history*.go", "**/*audit*.go", "**/*snapshot*.go"]
+      import_hints: ["database/sql"]
+      fingerprint_hints: [temporal_history_in_place_mutation]
+      summary: "历史事件快照不可变性、有效时间窗与按时间点还原"
+    - tag: storage.tx_and_locking
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT, S4_DEBUGGING_FAILURE]
+      disambiguation: "数据库事务边界、SQL 死锁重试与回滚 ctx；不含 Go 进程内互斥锁死锁"
+      excludes: [concurrency.lock_granularity_and_io]
+      path_hints: ["**/tx/*.go", "**/*repo*.go", "**/*store*.go"]
+      import_hints: ["database/sql", "github.com/jackc/pgx"]
+      fingerprint_hints: [tx_boundary_and_rollback_ctx]
+      summary: "事务边界、锁顺序防死锁、死锁整事务重试与回滚上下文"
+    - tag: storage.pagination_and_indexing
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT]
+      disambiguation: "大 OFFSET 游标/延迟关联分页与无界 SELECT 防护"
+      excludes: [performance.batch_and_n_plus_1]
+      path_hints: ["**/*query*.go", "**/*list*.go", "**/*repo*.go"]
+      import_hints: ["database/sql"]
+      fingerprint_hints: [unbounded_query_or_pagination]
+      summary: "大 OFFSET 游标/延迟关联分页、覆盖索引与无界查询防护"
+  contract:
+    - tag: contract.api_wire_compat
+      default_events: [S2_CONTRACT_TOUCHED, S3_CODING_IN_FLIGHT]
+      disambiguation: "HTTP/JSON/YAML Wire 字段前后向兼容与可见性双轴校验"
+      excludes: [contract.protobuf_schema_evo]
+      path_hints: ["**/api/**", "**/dto/**", "**/types.go", "**/openapi.*"]
+      import_hints: ["encoding/json", "gopkg.in/yaml.v3"]
+      fingerprint_hints: [public_wire_compat_mutation]
+      summary: "HTTP/JSON/YAML Wire 字段前后向兼容与可见性双轴校验"
+    - tag: contract.protobuf_schema_evo
+      default_events: [S2_CONTRACT_TOUCHED]
+      disambiguation: "Protobuf/Avro 字段编号保留与 wire 演化红线"
+      excludes: [contract.api_wire_compat]
+      path_hints: ["**/*.proto", "**/*.avsc"]
+      import_hints: ["google.golang.org/protobuf"]
+      fingerprint_hints: [public_wire_compat_mutation]
+      summary: "Protobuf/Avro/OpenAPI 字段编号保留、默认值与演化红线"
+    - tag: contract.state_machine_exhaustiveness
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT]
+      disambiguation: "具名状态枚举穷尽路由与非法跃迁拒绝"
+      excludes: [contract.error_code_semantics]
+      path_hints: ["**/*state*.go", "**/*fsm*.go", "**/*workflow*.go"]
+      import_hints: []
+      fingerprint_hints: [cross_layer_state_routing]
+      summary: "跨层状态枚举穷尽路由、非法状态跃迁拒绝与默认分支保护"
+    - tag: contract.idempotency_and_outbox
+      default_events: [S1_INTENT_RECEIVED, S2_CONTRACT_TOUCHED]
+      disambiguation: "跨服务唯一幂等键、事务发件箱与投递去重；超时退避归属 resilience.timeout_and_retry"
+      excludes: [resilience.timeout_and_retry]
+      path_hints: ["**/*outbox*.go", "**/*idempot*.go"]
+      import_hints: ["database/sql"]
+      fingerprint_hints: [non_idempotent_retry_side_effect]
+      summary: "唯一幂等键、事务发件箱（Outbox）与至少一次投递去重"
+    - tag: contract.error_code_semantics
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT, S4_DEBUGGING_FAILURE]
+      disambiguation: "可重试/不可重试错误分层、NotFound 判空与防静默吞错"
+      excludes: [observability.structured_logging_and_redaction]
+      path_hints: ["**/*error*.go", "**/*err*.go"]
+      import_hints: ["errors"]
+      fingerprint_hints: [silent_fail_closed_drop]
+      summary: "可重试/不可重试错误分层、NotFound 判空与防静默吞错"
+  cache:
+    - tag: cache.negative_and_invalidation
+      default_events: [S1_INTENT_RECEIVED, S2_CONTRACT_TOUCHED, S3_CODING_IN_FLIGHT]
+      disambiguation: "仅覆盖空结果短 TTL、穿透拦截、瞬时故障禁写缓存与源数据更新后失效；不含热点互斥重建"
+      excludes: [cache.hotkey_and_stampede, cache.http_cdn_caching]
+      path_hints: ["**/*cache*.go", "**/*redis*.go", "**/cache/**"]
+      import_hints: ["github.com/redis/go-redis", "github.com/patrickmn/go-cache"]
+      fingerprint_hints: [negative_result_caching, cache_db_race_invalidation]
+      summary: "负缓存毒化隔离、空结果短 TTL、穿透拦截与写后显式失效策略"
+    - tag: cache.hotkey_and_stampede
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT]
+      disambiguation: "热点键互斥重建、singleflight、逻辑过期与失效雪崩防护；不含负缓存毒化"
+      excludes: [cache.negative_and_invalidation]
+      path_hints: ["**/*cache*.go", "**/*hotkey*.go", "**/*singleflight*.go"]
+      import_hints: ["golang.org/x/sync/singleflight", "github.com/redis/go-redis"]
+      fingerprint_hints: []
+      summary: "热点键互斥重建、singleflight、逻辑过期与失效雪崩防护"
+    - tag: cache.local_vs_distributed
+      default_events: [S1_INTENT_RECEIVED]
+      disambiguation: "进程内本地缓存容量上限与多级缓存一致性边界"
+      excludes: [cache.cluster_and_bigkey]
+      path_hints: ["**/*local_cache*.go", "**/*lru*.go"]
+      import_hints: ["github.com/hashicorp/golang-lru"]
+      fingerprint_hints: []
+      summary: "进程内本地缓存一致性边界、容量上限与分布式多级缓存同步"
+    - tag: cache.cluster_and_bigkey
+      default_events: [S1_INTENT_RECEIVED, S4_DEBUGGING_FAILURE]
+      disambiguation: "Redis 集群槽位倾斜、大键拆分、SCAN 渐进删除与流水线"
+      excludes: [cache.local_vs_distributed]
+      path_hints: ["**/*redis*.go", "**/*cluster*.go"]
+      import_hints: ["github.com/redis/go-redis"]
+      fingerprint_hints: []
+      summary: "Redis 集群槽位倾斜、大键拆分、SCAN 渐进删除与流水线控制"
+    - tag: cache.http_cdn_caching
+      default_events: [S1_INTENT_RECEIVED, S2_CONTRACT_TOUCHED]
+      disambiguation: "HTTP Cache-Control/ETag/Vary 与私有响应防代理误缓存"
+      excludes: [cache.negative_and_invalidation]
+      path_hints: ["**/middleware/**", "**/cdn/**", "**/nginx/**"]
+      import_hints: ["net/http"]
+      fingerprint_hints: []
+      summary: "Cache-Control/ETag/Vary 策略与私有鉴权响应防误缓存"
+  concurrency:
+    - tag: concurrency.lock_granularity_and_io
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT, S4_DEBUGGING_FAILURE]
+      disambiguation: "进程内互斥锁持锁阻塞 I/O 与 Go 运行时死锁；不含数据库事务死锁"
+      excludes: [storage.tx_and_locking]
+      path_hints: ["**/*lock*.go", "**/*sync*.go", "**/*pool*.go"]
+      import_hints: ["sync"]
+      fingerprint_hints: [lock_across_blocking_io]
+      summary: "严禁持锁执行阻塞 I/O、早释放锁、临界区最小化与 Go 死锁排查"
+    - tag: concurrency.worker_pool_and_backpressure
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT]
+      disambiguation: "有界工作池、背压队列上限与防无界协程风暴"
+      excludes: [concurrency.goroutine_lifecycle_and_cancel]
+      path_hints: ["**/*worker*.go", "**/*pool*.go", "**/*queue*.go"]
+      import_hints: ["golang.org/x/sync/errgroup", "golang.org/x/sync/semaphore"]
+      fingerprint_hints: []
+      summary: "有界工作池、背压队列上限与防无界协程/线程风暴"
+    - tag: concurrency.goroutine_lifecycle_and_cancel
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT]
+      disambiguation: "协程退出信号、WaitGroup/errgroup 回收与 panic 隔离"
+      excludes: [concurrency.shared_state_race]
+      path_hints: ["**/*worker*.go", "**/*async*.go", "**/*runner*.go"]
+      import_hints: ["context", "sync"]
+      fingerprint_hints: [goroutine_panic_isolation]
+      summary: "协程退出信号、WaitGroup/errgroup 回收与 panic 隔离边界"
+    - tag: concurrency.shared_state_race
+      default_events: [S3_CODING_IN_FLIGHT, S4_DEBUGGING_FAILURE]
+      disambiguation: "共享可变状态数据竞争与并发 map 读写防护"
+      excludes: [concurrency.lock_granularity_and_io]
+      path_hints: ["**/*cache*.go", "**/*state*.go", "**/*registry*.go"]
+      import_hints: ["sync", "sync/atomic"]
+      fingerprint_hints: []
+      summary: "共享可变状态同步、原子操作适用范围与通道指针竞争防护"
+    - tag: concurrency.subprocess_and_pipe
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT, S4_DEBUGGING_FAILURE]
+      disambiguation: "子进程 stdout/stderr 限界排空、防管道死锁与僵尸回收"
+      excludes: [performance.streaming_and_payload_bounds]
+      path_hints: ["**/*exec*.go", "**/*cmd*.go", "**/*proc*.go"]
+      import_hints: ["os/exec"]
+      fingerprint_hints: [unbounded_subprocess_pipe]
+      summary: "子进程 stdout/stderr 限界排空、防管道死锁与僵尸进程回收"
+  resilience:
+    - tag: resilience.timeout_and_retry
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT, S4_DEBUGGING_FAILURE]
+      disambiguation: "仅覆盖跨进程调用超时、取池等待超时、瞬时故障有限重试、ctx 预算裁剪与重试幂等；不含熔断与舱壁隔离"
+      excludes: [resilience.circuit_breaker_and_bulkhead, resilience.rate_limit_and_degradation]
+      path_hints: ["**/*client*.go", "**/*retry*.go", "**/*http*.go", "**/*rpc*.go", "**/gateway/**"]
+      import_hints: ["net/http", "google.golang.org/grpc"]
+      fingerprint_hints: [nested_timeout_truncation, missing_deadline_propagation, non_idempotent_retry_side_effect]
+      summary: "全链路显式超时、取消传导、退避重试预算裁剪与幂等保护"
+    - tag: resilience.circuit_breaker_and_bulkhead
+      default_events: [S1_INTENT_RECEIVED, S4_DEBUGGING_FAILURE]
+      disambiguation: "按下游隔离连接池/舱壁与熔断器状态机；不含单调用重试退避"
+      excludes: [resilience.timeout_and_retry]
+      path_hints: ["**/*breaker*.go", "**/*bulkhead*.go", "**/gateway/**"]
+      import_hints: ["github.com/sony/gobreaker"]
+      fingerprint_hints: []
+      summary: "按下游隔离连接池/舱壁与熔断器快速失败和半开探测"
+    - tag: resilience.graceful_shutdown_and_drain
+      default_events: [S1_INTENT_RECEIVED, S2_CONTRACT_TOUCHED]
+      disambiguation: "SIGTERM 信号缓冲、摘流排干在途请求与资源有序关闭"
+      excludes: [deploy.zero_downtime_rollout_and_rollback]
+      path_hints: ["**/cmd/**/main.go", "**/*server*.go", "**/*shutdown*.go"]
+      import_hints: ["os/signal", "syscall"]
+      fingerprint_hints: []
+      summary: "SIGTERM 信号缓冲、摘流排干在途请求与资源有序关闭"
+    - tag: resilience.queue_and_dlq_recovery
+      default_events: [S1_INTENT_RECEIVED, S4_DEBUGGING_FAILURE]
+      disambiguation: "异步消息队列重投、死信队列（DLQ）与毒丸消息隔离"
+      excludes: [resilience.timeout_and_retry]
+      path_hints: ["**/*consumer*.go", "**/*mq*.go", "**/*kafka*.go", "**/*dlq*.go"]
+      import_hints: ["github.com/segmentio/kafka-go"]
+      fingerprint_hints: []
+      summary: "异步消费重投、死信队列（DLQ）隔离、毒丸消息处理与回放"
+    - tag: resilience.rate_limit_and_degradation
+      default_events: [S1_INTENT_RECEIVED]
+      disambiguation: "入口限流、过载保护与非核心依赖降级开关"
+      excludes: [resilience.circuit_breaker_and_bulkhead]
+      path_hints: ["**/*ratelimit*.go", "**/*limiter*.go", "**/*degrade*.go"]
+      import_hints: ["golang.org/x/time/rate"]
+      fingerprint_hints: []
+      summary: "入口限流、过载保护、非核心依赖降级开关与快速失败"
+  security:
+    - tag: security.authn_authz_boundary
+      default_events: [S1_INTENT_RECEIVED, S2_CONTRACT_TOUCHED]
+      disambiguation: "多租户鉴权归属校验、不可信请求头隔离与最小权限"
+      excludes: [security.secret_and_crypto]
+      path_hints: ["**/*auth*.go", "**/*rbac*.go", "**/middleware/**"]
+      import_hints: ["github.com/golang-jwt/jwt"]
+      fingerprint_hints: [secret_or_auth_boundary]
+      summary: "多租户鉴权归属校验、不可信请求头隔离与最小权限原则"
+    - tag: security.secret_and_crypto
+      default_events: [S2_CONTRACT_TOUCHED, S3_CODING_IN_FLIGHT]
+      disambiguation: "安全随机数、禁硬编码密钥、TLS 校验与密钥轮换"
+      excludes: [security.authn_authz_boundary]
+      path_hints: ["**/*crypto*.go", "**/*tls*.go", "**/*secret*.go"]
+      import_hints: ["crypto/rand", "crypto/tls"]
+      fingerprint_hints: [secret_or_auth_boundary]
+      summary: "安全随机数、禁止硬编码回退密钥、TLS 校验与密钥轮换"
+    - tag: security.file_path_and_archive
+      default_events: [S2_CONTRACT_TOUCHED, S3_CODING_IN_FLIGHT]
+      disambiguation: "路径遍历、符号链接逃逸（O_NOFOLLOW）与解压炸弹防护"
+      excludes: [security.injection_and_input_validation]
+      path_hints: ["**/*upload*.go", "**/*archive*.go", "**/*zip*.go", "**/*file*.go"]
+      import_hints: ["archive/zip", "archive/tar", "path/filepath"]
+      fingerprint_hints: [symlink_traversal_guard]
+      summary: "路径遍历与符号链接逃逸（O_NOFOLLOW）及压缩包解压炸弹防护"
+    - tag: security.injection_and_input_validation
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT]
+      disambiguation: "SQL/命令/模板注入参数化与边界输入白名单校验"
+      excludes: [security.ssrf_and_egress_control]
+      path_hints: ["**/*handler*.go", "**/*validator*.go", "**/*query*.go"]
+      import_hints: ["database/sql", "html/template"]
+      fingerprint_hints: []
+      summary: "SQL/命令/模板注入参数化与边界输入严格白名单校验"
+    - tag: security.ssrf_and_egress_control
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT]
+      disambiguation: "出站 URL/IP/CIDR 内网屏蔽、DNS 重绑定与重定向限制"
+      excludes: [security.injection_and_input_validation]
+      path_hints: ["**/*webhook*.go", "**/*proxy*.go", "**/*fetch*.go"]
+      import_hints: ["net/http", "net/url", "net/netip"]
+      fingerprint_hints: []
+      summary: "出站 URL/IP/CIDR 内网屏蔽、DNS 重绑定与重定向限制"
+  performance:
+    - tag: performance.batch_and_n_plus_1
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT]
+      disambiguation: "循环内 N+1 远程/DB 查询消除与有界批量拉取"
+      excludes: [storage.pagination_and_indexing]
+      path_hints: ["**/*batch*.go", "**/*loader*.go", "**/*service*.go"]
+      import_hints: ["database/sql"]
+      fingerprint_hints: [batch_n_plus_1_io]
+      summary: "循环内 N+1 远程/DB 查询消除与有界批量拉取合并"
+    - tag: performance.streaming_and_payload_bounds
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT, S4_DEBUGGING_FAILURE]
+      disambiguation: "请求体/响应流上限（MaxBytesReader/LimitReader）与流式处理"
+      excludes: [concurrency.subprocess_and_pipe]
+      path_hints: ["**/*stream*.go", "**/*upload*.go", "**/*body*.go"]
+      import_hints: ["io", "net/http"]
+      fingerprint_hints: [unbounded_payload_memory]
+      summary: "请求体/响应流上限（MaxBytesReader/LimitReader）与流式处理"
+    - tag: performance.memory_and_pool_reuse
+      default_events: [S1_INTENT_RECEIVED, S4_DEBUGGING_FAILURE]
+      disambiguation: "高频热路径切片预分配、sync.Pool 归还与大对象逃逸控制"
+      excludes: [performance.streaming_and_payload_bounds]
+      path_hints: ["**/*codec*.go", "**/*parser*.go", "**/*buffer*.go"]
+      import_hints: ["bytes", "sync"]
+      fingerprint_hints: []
+      summary: "高频热路径切片预分配、对象池归还非阻塞与大对象逃逸控制"
+    - tag: performance.connection_pool_sizing
+      default_events: [S1_INTENT_RECEIVED, S4_DEBUGGING_FAILURE]
+      disambiguation: "DB/HTTP/Redis 连接池上限、空闲回收与连接耗尽排查"
+      excludes: [resilience.circuit_breaker_and_bulkhead]
+      path_hints: ["**/*db*.go", "**/*pool*.go", "**/*transport*.go"]
+      import_hints: ["database/sql", "net/http"]
+      fingerprint_hints: []
+      summary: "DB/HTTP/Redis 连接池上限、取连接超时与空闲回收策略"
+    - tag: performance.numeric_precision_and_time
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT]
+      disambiguation: "金额定点数/整数最小单位、单调时钟与统一 UTC 时区存储"
+      excludes: [testing.flaky_and_time_determinism]
+      path_hints: ["**/*money*.go", "**/*billing*.go", "**/*price*.go", "**/*time*.go"]
+      import_hints: ["time", "math/big"]
+      fingerprint_hints: [precision_and_time_boundary]
+      summary: "金额定点数/整数最小单位、单调时钟与统一 UTC 时区存储"
+  observability:
+    - tag: observability.structured_logging_and_redaction
+      default_events: [S1_INTENT_RECEIVED, S3_CODING_IN_FLIGHT]
+      disambiguation: "结构化日志上下文关联、PII/密钥自动脱敏与日志级别控制"
+      excludes: [security.secret_and_crypto]
+      path_hints: ["**/*log*.go", "**/*redact*.go"]
+      import_hints: ["log/slog", "go.uber.org/zap"]
+      fingerprint_hints: []
+      summary: "结构化日志上下文关联、PII/密钥自动脱敏与日志级别控制"
+    - tag: observability.metrics_cardinality_and_slo
+      default_events: [S1_INTENT_RECEIVED]
+      disambiguation: "高基数标签防爆炸、黄金指标埋点与 SLO 告警阈值"
+      excludes: [observability.structured_logging_and_redaction]
+      path_hints: ["**/*metric*.go", "**/*prom*.go"]
+      import_hints: ["github.com/prometheus/client_golang"]
+      fingerprint_hints: []
+      summary: "高基数标签防爆炸、红黑黄金指标埋点与 SLO 告警阈值"
+    - tag: observability.distributed_tracing_propagation
+      default_events: [S1_INTENT_RECEIVED, S4_DEBUGGING_FAILURE]
+      disambiguation: "Trace/Request ID 跨线程与跨进程透传及异步上下文延续"
+      excludes: [observability.metrics_cardinality_and_slo]
+      path_hints: ["**/*trace*.go", "**/*otel*.go"]
+      import_hints: ["go.opentelemetry.io/otel"]
+      fingerprint_hints: []
+      summary: "Trace/Request ID 跨线程与跨进程透传及异步队列上下文延续"
+    - tag: observability.healthcheck_and_readiness
+      default_events: [S1_INTENT_RECEIVED, S2_CONTRACT_TOUCHED]
+      disambiguation: "存活探针与就绪探针职责分离，防依赖抖动误杀健康实例"
+      excludes: [resilience.graceful_shutdown_and_drain]
+      path_hints: ["**/*health*.go", "**/*ready*.go", "**/k8s/**"]
+      import_hints: ["net/http"]
+      fingerprint_hints: []
+      summary: "存活探针与就绪探针职责分离，防止依赖抖动误杀健康实例"
+    - tag: observability.incident_triage_and_diagnostics
+      default_events: [S4_DEBUGGING_FAILURE]
+      disambiguation: "pprof/线程栈/慢查询诊断与最小化复现定位纪律"
+      excludes: [observability.metrics_cardinality_and_slo]
+      path_hints: ["**/*pprof*.go", "**/*diag*.go"]
+      import_hints: ["net/http/pprof"]
+      fingerprint_hints: []
+      summary: "pprof/线程栈/慢查询诊断与最小化复现定位纪律"
+  testing:
+    - tag: testing.concurrency_and_race_testing
+      default_events: [S4_DEBUGGING_FAILURE, S5_PRE_DELIVERY_STOP]
+      disambiguation: "并发竞争检测（-race）、屏障同步验证与资源泄漏断言"
+      excludes: [testing.flaky_and_time_determinism]
+      path_hints: ["**/*_test.go"]
+      import_hints: ["testing", "sync"]
+      fingerprint_hints: []
+      summary: "并发竞争检测（-race）、屏障同步验证与资源泄漏断言"
+    - tag: testing.contract_and_migration_testing
+      default_events: [S2_CONTRACT_TOUCHED, S5_PRE_DELIVERY_STOP]
+      disambiguation: "接口契约回归、前向/后向序列化兼容与迁移升级回滚测试"
+      excludes: [testing.regression_and_boundary_cases]
+      path_hints: ["**/*contract*_test.go", "**/*migration*_test.go"]
+      import_hints: ["testing"]
+      fingerprint_hints: []
+      summary: "接口契约回归、前向/后向序列化兼容与迁移升级回滚测试"
+    - tag: testing.flaky_and_time_determinism
+      default_events: [S4_DEBUGGING_FAILURE, S5_PRE_DELIVERY_STOP]
+      disambiguation: "消除 sleep 竞态、注入可控时钟/随机源与独立隔离夹具"
+      excludes: [testing.concurrency_and_race_testing]
+      path_hints: ["**/*_test.go"]
+      import_hints: ["testing", "time"]
+      fingerprint_hints: []
+      summary: "消除 sleep 竞态、注入可控时钟/随机源与独立隔离夹具"
+    - tag: testing.failure_injection_and_chaos
+      default_events: [S1_INTENT_RECEIVED, S5_PRE_DELIVERY_STOP]
+      disambiguation: "下游超时/5xx/断网/死锁故障注入与降级路径行为验证"
+      excludes: [testing.regression_and_boundary_cases]
+      path_hints: ["**/*chaos*_test.go", "**/*fault*_test.go"]
+      import_hints: ["testing", "net/http/httptest"]
+      fingerprint_hints: []
+      summary: "下游超时/5xx/断网/死锁故障注入与降级路径行为验证"
+    - tag: testing.regression_and_boundary_cases
+      default_events: [S3_CODING_IN_FLIGHT, S5_PRE_DELIVERY_STOP]
+      disambiguation: "空值/边界值/极值回归测试与绑定 RuleResolution 禁 t.Skip"
+      excludes: [testing.contract_and_migration_testing]
+      path_hints: ["**/*_test.go"]
+      import_hints: ["testing"]
+      fingerprint_hints: []
+      summary: "空值/边界值/极值回归测试与绑定 RuleResolution 禁 t.Skip"
+  refactoring:
+    - tag: refactoring.module_boundary_and_decoupling
+      default_events: [S1_INTENT_RECEIVED]
+      disambiguation: "依赖方向单向化、领域模型与基础设施解耦及先补护栏测试后重构"
+      excludes: [refactoring.legacy_strangler_and_dual_run]
+      path_hints: ["**/internal/**", "**/domain/**"]
+      import_hints: []
+      fingerprint_hints: []
+      summary: "依赖方向单向化、领域模型与基础设施解耦及先补护栏测试后重构"
+    - tag: refactoring.legacy_strangler_and_dual_run
+      default_events: [S1_INTENT_RECEIVED, S2_CONTRACT_TOUCHED]
+      disambiguation: "绞杀者渐进替换、双轨影子比对与可随时原子回切开关"
+      excludes: [deploy.zero_downtime_rollout_and_rollback]
+      path_hints: ["**/*adapter*.go", "**/*compat*.go", "**/*migration*.go"]
+      import_hints: []
+      fingerprint_hints: []
+      summary: "绞杀者渐进替换、双轨影子比对与可随时原子回切开关"
+  deploy:
+    - tag: deploy.container_and_runtime_limits
+      default_events: [S1_INTENT_RECEIVED, S2_CONTRACT_TOUCHED]
+      disambiguation: "容器 CPU/内存限额与 GOMAXPROCS/GOMEMLIMIT/GC 协同配置"
+      excludes: [deploy.zero_downtime_rollout_and_rollback]
+      path_hints: ["**/Dockerfile*", "**/docker-compose*.yml", "**/k8s/**"]
+      import_hints: []
+      fingerprint_hints: []
+      summary: "容器 CPU/内存限额与 GOMAXPROCS/GOMEMLIMIT/GC 协同配置"
+    - tag: deploy.zero_downtime_rollout_and_rollback
+      default_events: [S1_INTENT_RECEIVED, S2_CONTRACT_TOUCHED]
+      disambiguation: "Expand-Migrate-Contract 灰度发布、版本混跑兼容与真实回退演练"
+      excludes: [refactoring.legacy_strangler_and_dual_run]
+      path_hints: ["**/helm/**", "**/k8s/**", "**/.github/workflows/**"]
+      import_hints: []
+      fingerprint_hints: []
+      summary: "Expand-Migrate-Contract 灰度发布、版本混跑兼容与真实回退演练"
+    - tag: deploy.config_and_feature_flags
+      default_events: [S1_INTENT_RECEIVED, S2_CONTRACT_TOUCHED]
+      disambiguation: "配置校验 fail-fast、安全默认值与特性开关生命周期清理"
+      excludes: [deploy.container_and_runtime_limits]
+      path_hints: ["**/*config*.go", "**/*.yaml", "**/*.toml", "**/*flag*.go"]
+      import_hints: []
+      fingerprint_hints: []
+      summary: "配置校验 fail-fast、安全默认值与特性开关生命周期清理"

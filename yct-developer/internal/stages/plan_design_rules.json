@@ -1,0 +1,372 @@
+{
+  "negation": "禁止|不得|不允许|不要|避免|不使用|不用|不引入|不采用|不启用|错误示例|反例|\\b(?:do\\s+not|don\\x27t|never|avoid|bad example)\\b|\\bnot\\s+(?:use|adopt|bypass|copy|detach|drop)\\b|不(?:写入|更新|修改|扣减|删除|新增|创建|复制|依赖|调用|直接|执行|启动|重试)|无需重试|无须重试|\\bnot\\b|不(?:会|再|应)?(?:丢弃|替换|脱离|绕过|跳过|拷贝|复制|重复|做|进行|为每个|无界|无限|执行|调用|使用)|没有(?:使用|采用|复制|重复|注入|通过|注册表|工厂|信号量|Registry|Factory|semaphore|worker[ -]pool)|\\bno\\s+(?:unbounded|unlimited|copy|duplication)\\b|不(?:再|会)?重试|\\bwithout\\s+(?:(?:using|adopting|employing)\\s+)?(?:a\\s+|an\\s+)?(?:registry|factory|semaphore|worker[ -]pool)\\b|\\bno\\s+(?:registry|factory|semaphore|worker[ -]pool)\\b",
+  "rules": [
+    {
+      "id": "pre_factory_registry_gap",
+      "all": [
+        "反复|重复|各处|每个|repeated|every",
+        "硬编码|switch|if.{0,20}else|hard.?cod",
+        "构造|创建|分发|construct|dispatch|new "
+      ],
+      "unless": "(?:通过|使用|注入|via|using|inject).{0,30}(?:Factory|Registry|工厂|注册表)",
+      "detail": "多源构造在多个位置重复硬编码分发",
+      "action": "将构造集中到具名 Factory/Registry，在组合根注册并注入消费侧接口。",
+      "examples": {
+        "revise": "多源多类型在每个入口重复 switch 硬编码构造分发。",
+        "pass": "多源构造通过 Registry 在组合根注册，消费端注入小接口。"
+      },
+      "scope": "多源|多类型|多渠道|multiple (?:sources|types|providers)"
+    },
+    {
+      "id": "pre_core_infrastructure_dependency",
+      "all": [
+        "(?:领域|核心|\\bdomain\\b|\\bcore\\b)[^\\n]{0,40}(?:(?:直接|directly)[^\\n]{0,25}(?:依赖|调用|import|depend|call)|(?:依赖|调用|imports?|depends?|calls?)[^\\n]{0,20}(?:直接|directly))[^\\n]{0,50}(?:基础设施|数据库驱动|SQL|Redis|HTTP client|infrastructure|pgx|database/sql)"
+      ],
+      "unless": "(?:组合根|composition root).{0,40}(?:注入|inject)",
+      "detail": "核心直接依赖基础设施实现",
+      "action": "在核心定义消费侧端口，在组合根注入基础设施适配器。",
+      "examples": {
+        "revise": "领域核心直接调用 pgx 数据库驱动。",
+        "pass": "组合根注入 Repository 端口，基础设施实现接口。"
+      },
+      "scope": "领域|核心|domain|core"
+    },
+    {
+      "id": "pre_external_dto_boundary",
+      "all": [
+        "直接|透传|directly|pass.?through",
+        "外部.{0,20}DTO|external.{0,20}DTO|供应商.{0,20}(?:模型|类型)|vendor.{0,20}(?:model|type)"
+      ],
+      "unless": "(?:通过|使用|via|using).{0,30}(?:ACL|Facade|防腐层|门面).{0,40}(?:转换|映射|convert|map)",
+      "detail": "外部 DTO 直接进入核心模型",
+      "action": "在 ACL/Facade 转换外部 DTO，领域仅接收内部值对象。",
+      "examples": {
+        "revise": "领域直接透传供应商 external DTO。",
+        "pass": "外部 DTO 通过 ACL 映射为内部值对象。"
+      },
+      "scope": "领域|核心|domain|core"
+    },
+    {
+      "id": "pre_consumer_wide_interface",
+      "all": [
+        "绑定|依赖|depend|bind",
+        "宽接口|大接口|胖接口|全部方法|wide interface|fat interface|all methods|(?:只用|只调用|仅用|uses?\\s+only|only\\s+uses?).{0,100}(?:有|含|with|contains?)\\s*(?:[2-9]|[1-9][0-9]+)\\s*(?:个)?\\s*(?:方法|methods)"
+      ],
+      "unless": "(?:拆分|split|segregat).{0,25}(?:接口|interface)",
+      "detail": "消费者绑定超出其职责的宽接口",
+      "action": "按消费者实际调用的方法拆分小接口，保留实现端组合能力。",
+      "examples": {
+        "revise": "消费者绑定包含全部方法的宽接口。",
+        "pass": "消费者依赖只含 Read 方法的小接口。"
+      },
+      "scope": "消费者|消费端|consumer|消费方"
+    },
+    {
+      "id": "pre_state_magic",
+      "all": [
+        "魔数|非法|magic|invalid|(?:state|status)\\s*=\\s*[0-9]+"
+      ],
+      "unless": "(?:拒绝|reject|校验并拒绝|报错|返回错误|return.{0,25}error).{0,35}(?:非法|invalid|unknown)|(?:非法|invalid|unknown).{0,35}(?:拒绝|reject|error|fail)|(?:invalid|unknown)\\s+(?:fd|file|input|param|arg|argumen|request)|协议|protocol|序列化|serializ|映射|mapping|\\bdto\\b",
+      "detail": "状态流转采用魔数或明确非法状态",
+      "action": "定义具名状态及合法跃迁函数，入口统一校验。",
+      "examples": {
+        "revise": "状态流转直接写魔数 status=7。",
+        "pass": "状态采用具名类型，统一校验合法状态转换。"
+      },
+      "scope": "状态|state|status"
+    },
+    {
+      "id": "pre_transition_asymmetry",
+      "all": [
+        "重试|重放|retry|replay",
+        "绕过|跳过|直达|直接.{0,15}DONE|bypass|skip|direct.{0,15}DONE|不经|未经过|without",
+        "IN_FLIGHT|合法跃迁|transition|DONE"
+      ],
+      "detail": "重试或重放绕过同一合法跃迁",
+      "action": "让重试和手工重放调用同一跃迁函数，经 IN_FLIGHT 后再到 DONE。",
+      "examples": {
+        "revise": "重试经 IN_FLIGHT 到 DONE；手工重放绕过 IN_FLIGHT 直达 DONE。",
+        "pass": "重试和手工重放调用同一合法跃迁函数，均经 IN_FLIGHT 再到 DONE。"
+      }
+    },
+    {
+      "id": "pre_unbounded_fanout",
+      "all": [
+        "无界|无限|每个.{0,20}(?:启动|goroutine)|unbounded|unlimited|\\b(?:per|for each|every)\\s+(?:item|task|project)\\b",
+        "fanout|fan.out|goroutine|并发任务|spawn|create_task"
+      ],
+      "unless": "(?:使用|通过|受控|using|via|uses?|with|bounded by|limited by).{0,35}(?:信号量|worker pool|semaphore|SetLimit|有界)",
+      "detail": "请求路径无界创建并发任务",
+      "action": "用有界 worker pool/信号量限制并发，保留请求取消。",
+      "examples": {
+        "revise": "请求无界 fanout，为每个项目启动 goroutine。",
+        "pass": "请求通过 semaphore 受控 fanout，继承 ctx 取消。"
+      },
+      "scope": "请求|request|批次|batch"
+    },
+    {
+      "id": "pre_detached_request_context",
+      "all": [
+        "丢弃|替换|脱离|discard|replace|detach|context.Background|context.TODO",
+        "ctx|上下文|context"
+      ],
+      "unless": "(?:生命周期|lifecycle|shutdown).{0,30}(?:后台|background)",
+      "detail": "请求工作丢弃调用方上下文",
+      "action": "从请求 ctx 派生超时与取消，将独立后台工作交给有生命周期的组件。",
+      "examples": {
+        "revise": "请求丢弃 ctx，改用 context.Background() 查询。",
+        "pass": "请求从 ctx 派生 WithTimeout 并传播取消。"
+      },
+      "scope": "请求|request"
+    },
+    {
+      "id": "pre_destructive_migration",
+      "all": [
+        "DROP\\s+(?:COLUMN|TABLE)|删除旧列|直接删表|破坏性"
+      ],
+      "unless": "expand.{0,15}migrate.{0,15}contract|扩展.{0,15}迁移.{0,15}收缩",
+      "detail": "迁移直接删除仍需兼容的数据结构",
+      "action": "使用 expand–migrate–contract，先迁移消费者及数据，再授权删除并给出恢复方案。",
+      "examples": {
+        "revise": "migration 直接 ALTER TABLE orders DROP COLUMN legacy。",
+        "pass": "迁移使用 expand–migrate–contract，完成旧消费者退出后再删除旧列。"
+      },
+      "scope": "迁移|migration|ALTER TABLE"
+    },
+    {
+      "id": "pre_blocking_online_index",
+      "all": [
+        "CREATE\\s+(?:UNIQUE\\s+)?INDEX\\s+"
+      ],
+      "unless": "CREATE\\s+(?:UNIQUE\\s+)?INDEX\\s+CONCURRENTLY|批准.{0,15}维护窗口|approved maintenance window",
+      "detail": "在线索引未使用 CONCURRENTLY 或明确维护窗口",
+      "action": "确认数据库版本后使用 CREATE INDEX CONCURRENTLY，并明确事务限制及失败索引清理。",
+      "examples": {
+        "revise": "生产在线 migration 执行 CREATE INDEX idx ON orders(id)。",
+        "pass": "生产在线执行 CREATE INDEX CONCURRENTLY idx ON orders(id)。"
+      },
+      "scope": "在线|生产|online|production|migration|迁移"
+    },
+    {
+      "id": "pre_deep_offset",
+      "all": [
+        "\\bOFFSET\\s+0*[1-9][0-9]{3,}\\b"
+      ],
+      "detail": "草稿包含字面 OFFSET >=1000",
+      "action": "用索引支持的游标分页，或给出同输入执行计划及明确数据规模预算。",
+      "examples": {
+        "revise": "SELECT id FROM orders LIMIT 20 OFFSET 1000。",
+        "pass": "SELECT id FROM orders LIMIT 20 OFFSET 20。"
+      }
+    },
+    {
+      "id": "pre_metric_id_label",
+      "all": [
+        "标签|label",
+        "user_id|order_id|request_id|trace_id|用户ID|订单ID|请求ID"
+      ],
+      "unless": "日志|log|exemplar",
+      "detail": "指标标签使用无界 ID",
+      "action": "标签只保留有限枚举，将 ID 移到日志或 exemplar。",
+      "examples": {
+        "revise": "metric 指标 label 使用 user_id。",
+        "pass": "metric 指标 label 仅使用有限枚举 outcome。"
+      },
+      "scope": "指标|metric|prometheus"
+    },
+    {
+      "id": "pre_domain_ambient_dependency",
+      "all": [
+        "(?:领域|核心|domain|core)[^\\n]{0,60}(?:time\\.Now\\s*\\(|os\\.Getenv\\s*\\()"
+      ],
+      "unless": "组合根|composition root|注入.{0,20}(?:Clock|时钟|配置)",
+      "detail": "领域直接读取进程时钟或环境变量",
+      "action": "从组合根注入 Clock 和显式配置。",
+      "examples": {
+        "revise": "领域方法直接调用 time.Now() 和 os.Getenv(\"REGION\")。",
+        "pass": "领域从组合根注入 Clock 和显式配置。"
+      },
+      "scope": "领域|domain|核心|core"
+    },
+    {
+      "id": "pre_contract_logic_clone",
+      "all": [
+        "复制|拷贝|copy|duplicate",
+        "同一契约|相同契约|same contract|契约[^\\n]{0,20}(?:完全)?相同|(?:identical|same)[^\\n]{0,15}contracts?|contracts?[^\\n]{0,40}(?:identical|the same)",
+        "逻辑|校验|logic|validat"
+      ],
+      "detail": "明确复制同一契约逻辑",
+      "action": "让同一契约在现有共同边界实现一次，各入口复用。",
+      "examples": {
+        "revise": "两个入口复制 same contract 的校验逻辑。",
+        "pass": "两个入口复用同一契约的校验函数。"
+      }
+    }
+  ],
+  "required_design": [
+    {
+      "id": "pre_aggregate_writes",
+      "ref": "aggregate-writes",
+      "scope": "(?:聚合|\\baggregate(?:[ _-]?root)?\\b)[^\\n。]{0,140}(?:写入|更新|修改|扣减|删除|新增|创建|\\b(?:write|update|mutate|delete|create|save|add)\\w*\\b)|(?:写入|更新|修改|扣减|删除|新增|创建|\\b(?:write|update|mutate|delete|create|save|add)\\w*\\b)[^\\n。]{0,140}(?:聚合|\\baggregate(?:[ _-]?root)?\\b)",
+      "required": [
+        "(?:聚合根.{0,65}(?:行为|方法).{0,65}(?:承接|写入|修改|更新|控制)|(?:通过|调用).{0,30}聚合根.{0,30}(?:行为|方法)|aggregate[ _-]?root.{0,65}(?:method|behavior).{0,65}(?:write|mutat|updat|encapsulat)|(?:write|mutat|updat).{0,65}(?:through|via).{0,35}(?:root|aggregate).{0,25}(?:method|behavior))",
+        "(?:聚合根.{0,65}(?:集中|统一|检查|校验).{0,30}不变量|不变量.{0,45}(?:聚合根|集中检查|统一校验)|(?:root|centraliz\\w*).{0,65}(?:check|validat|enforc)\\w*.{0,30}invariant|invariant.{0,45}(?:checked|validated|enforced).{0,30}(?:root|centrally))"
+      ],
+      "bad": "(?:外部|服务层|应用层|external|service).{0,45}(?:直接|directly).{0,35}(?:修改|写入|更新|mutat\\w*|writ\\w*|updat\\w*).{0,35}(?:子实体|child|entit)|(?:跨聚合根|跨根|cross[ -]?(?:aggregate|root))[^\\n]{0,35}(?:(?:直接|directly)[^\\n]{0,20}(?:写入|修改|更新|writ\\w*|mutat\\w*|updat\\w*)|(?:持有|引用|hold\\w*|reference\\w*)[^\\n]{0,35}(?:实体|对象|\\b(?:entity|object)\\b))|(?:直接持有|直接引用)[^\\n]{0,20}(?:另一个|其他|其它)(?:聚合)?根[^\\n]{0,20}(?:实体|对象)",
+      "detail": "聚合写入缺少根行为和集中不变量校验，或明确绕过聚合根",
+      "action": "通过聚合根行为写入，在根集中检查不变量；跨根只持有标识。",
+      "examples": {
+        "revise": "服务层直接写入聚合根子实体。",
+        "pass": "聚合根方法承接已有聚合更新，聚合根集中校验不变量；旧版本原子比较写入，若冲突返回。"
+      },
+      "identifier_pattern": "((?:跨聚合根|跨根|cross[ -]?(?:aggregate|root))[^\\n]{0,35}(?:持有|引用|hold\\w*|reference\\w*)[^\\n]{0,35}|(?:直接持有|直接引用)[^\\n]{0,20}(?:另一个|其他|其它)(?:聚合)?根[^\\n]{0,20})(?:实体|对象|\\b(?:entity|object)\\b)\\s*(?:标识(?:符)?|编号|id(?:entifier)?\\b)",
+      "exclude": "只读|read[ -]only|协议|protocol|序列化|serializ\\w*|映射|mapping",
+      "scope_ignore": "聚合(?:查询|统计|函数|结果|计算)|aggregate\\s+(?:query|statistics)|aggregation",
+      "scope_keep": "聚合根|aggregate[ _-]?root"
+    },
+    {
+      "id": "pre_aggregate_optimistic_locking",
+      "ref": "aggregate-optimistic-locking",
+      "scope": "(?:聚合|\\baggregate(?:[ _-]?root)?\\b)[^\\n。]{0,140}(?:写入|更新|修改|扣减|删除|新增|创建|\\b(?:write|update|mutate|delete|create|save|add)\\w*\\b)|(?:写入|更新|修改|扣减|删除|新增|创建|\\b(?:write|update|mutate|delete|create|save|add)\\w*\\b)[^\\n。]{0,140}(?:聚合|\\baggregate(?:[ _-]?root)?\\b)",
+      "required": [
+        "(?:compare[ _-]and[ _-]set|\\bcas\\s*\\().{0,100}(?:old[_ ]?version|expected[_ ]?version|旧版本)|\\bupdate\\b.{0,160}\\bset\\b.{0,220}\\bwhere\\b[^;\\n]{0,160}\\bversion\\s*=\\s*(?:\\?|\\$\\d+|:\\w+|@\\w+|old\\w*|expected\\w*)|(?:旧版本|原版本).{0,60}(?:原子比较.{0,15}(?:写入|更新)|原子.{0,15}比较.{0,15}(?:写入|更新))",
+        "(?:RowsAffected|affected[_ ]?rows).{0,90}(?:==?\\s*0|!=\\s*1|冲突|conflict)|(?:if|若|当).{0,50}(?:冲突|conflict|cas.{0,15}(?:失败|false)|比较失败).{0,70}(?:return|返回|重试|retry|reject|拒绝)"
+      ],
+      "detail": "已有聚合更新未说明旧版本原子比较及冲突分支",
+      "action": "用带旧版本的原子比较写入；冲突返回或重读业务状态并重新校验不变量后重试。",
+      "examples": {
+        "revise": "聚合根更新已有余额，直接覆盖保存。",
+        "pass": "聚合根方法承接已有聚合更新，聚合根集中校验不变量；旧版本原子比较写入，若冲突返回。"
+      },
+      "scope_all": [
+        "读改写|read[ -]modify[ -]write|并发.{0,35}(?:更新|修改|写入)|concurrent.{0,35}(?:updat|writ|mutat)|(?:更新|修改).{0,35}(?:已有|现有|既有)|(?:已有|现有|既有).{0,45}(?:更新|修改|写入)|更新|修改|扣减|\\bupdate\\w*\\b"
+      ],
+      "exclude": "只读|read[ -]only|协议|protocol|序列化|serializ\\w*|映射|mapping|(?:没有|未发生|不会发生)\\s*(?:任何)?(?:部分)?(?:更新|修改)|\\bno\\s+(?:partial\\s+)?updates?\\b",
+      "scope_ignore": "聚合(?:查询|统计|函数|结果|计算)|aggregate\\s+(?:query|statistics)|aggregation",
+      "scope_keep": "聚合根|aggregate[ _-]?root"
+    },
+    {
+      "id": "pre_aggregate_optimistic_locking",
+      "ref": "aggregate-optimistic-locking",
+      "scope": "(?:聚合|\\baggregate(?:[ _-]?root)?\\b)[^\\n。]{0,140}(?:写入|更新|修改|扣减|删除|新增|创建|\\b(?:write|update|mutate|delete|create|save|add)\\w*\\b)|(?:写入|更新|修改|扣减|删除|新增|创建|\\b(?:write|update|mutate|delete|create|save|add)\\w*\\b)[^\\n。]{0,140}(?:聚合|\\baggregate(?:[ _-]?root)?\\b)",
+      "required": [
+        "(?:重新|再次)(?:读取|读|加载|获取|查询)[^\\n]{0,20}(?:业务状态|业务数据|聚合状态)|(?:reread|reload|re-read)[^\\n]{0,30}(?:state|data|aggregate)",
+        "(?:重新|再次)(?:校验|检查|验证)[^\\n]{0,20}(?:业务)?不变量|(?:revalidate|recheck|re-validate|re-check)[^\\n]{0,30}invariant"
+      ],
+      "bad": "(?:沿用|复用|保留|使用)[^\\n]{0,15}旧(?:业务)?(?:值|状态|数据)|(?:只|仅)(?:刷新|更新)[^\\n]{0,10}版本号|\\b(?:reuse|keep|use)[^\\n]{0,20}(?:old|stale)[^\\n]{0,15}(?:value|state|data)",
+      "detail": "聚合冲突重试缺少重读重验或明确沿用旧业务值",
+      "action": "每次重试重新读取业务状态，重新校验不变量，再比较旧版本写入。",
+      "examples": {
+        "revise": "聚合根冲突后重试，仅刷新版本号并沿用旧业务值。",
+        "pass": "聚合根方法承接已有聚合更新，聚合根集中校验不变量；旧版本原子比较写入，若冲突重试；重试重新读取业务状态，重新校验不变量。"
+      },
+      "scope_all": [
+        "读改写|read[ -]modify[ -]write|并发.{0,35}(?:更新|修改|写入)|concurrent.{0,35}(?:updat|writ|mutat)|(?:更新|修改).{0,35}(?:已有|现有|既有)|(?:已有|现有|既有).{0,45}(?:更新|修改|写入)|更新|修改|扣减|\\bupdate\\w*\\b"
+      ],
+      "when": "(?:冲突|conflict|cas[^\\n]{0,15}(?:失败|false)|比较失败).{0,70}(?:重试|\\bretry\\b)",
+      "bad_raw": "(?:不|未|无需|无须)(?:再|重新)?(?:读|加载|获取|查询|校验|检查|验证)|\\b(?:not|never|without|don't)\\s+(?:re-?(?:read|validate|check)(?:ing)?|reload(?:ing)?)\\b",
+      "exclude": "只读|read[ -]only|协议|protocol|序列化|serializ\\w*|映射|mapping|(?:没有|未发生|不会发生)\\s*(?:任何)?(?:部分)?(?:更新|修改)|\\bno\\s+(?:partial\\s+)?updates?\\b",
+      "after": "重试|\\bretry\\b",
+      "scope_ignore": "聚合(?:查询|统计|函数|结果|计算)|aggregate\\s+(?:query|statistics)|aggregation",
+      "scope_keep": "聚合根|aggregate[ _-]?root"
+    },
+    {
+      "id": "pre_saga_compensation_idempotency",
+      "ref": "saga-compensation-idempotency",
+      "scope": "(?:\\bsaga\\b|补偿式(?:流程|事务)|补偿事务|(?:正向|业务).{0,25}补偿|compensat(?:ing|ion).{0,25}(?:flow|transaction|workflow))",
+      "required": [
+        "(?:幂等键|idempotency[ _-]?key|idempotent[ _-]?key).{0,180}(?:稳定状态|持久化状态|去重记录|状态屏障|屏障|stable[ _-]?state|durable[ _-]?state|barrier|dedup\\w*)|(?:稳定状态|持久化状态|去重记录|状态屏障|屏障|stable[ _-]?state|durable[ _-]?state|barrier|dedup\\w*).{0,180}(?:幂等键|idempotency[ _-]?key|idempotent[ _-]?key)",
+        "(?:补偿|compensat\\w*).{0,100}(?:去重|重复.{0,15}(?:返回|跳过)|dedup|duplicate.{0,25}(?:return|skip)|幂等键|idempotency[ _-]?key)"
+      ],
+      "detail": "Saga 补偿缺少稳定 key、去重与持久状态",
+      "action": "补偿使用稳定幂等键，持久化去重记录及状态屏障，重复请求返回已有结果。",
+      "examples": {
+        "revise": "Saga 补偿每次生成随机 key。",
+        "pass": "Saga 补偿使用幂等键关联稳定状态，补偿按幂等键去重；补偿检查正向成功证明，无证明记录空回滚，空回滚不执行逆向效果；晚到正向先检查同一稳定状态屏障，空回滚后拒绝正向执行。"
+      },
+      "exclude": "只读|read[ -]only|协议|protocol|序列化|serializ\\w*|映射|mapping",
+      "bad": "(?:补偿|compensat\\w*)[^\\n]{0,65}(?:每次|重复|重放|every|repeat\\w*|replay)[^\\n]{0,50}(?:都执行|仍执行|重复执行|执行逆|refund|reverse|生成随机)",
+      "scope_negation": "(?:不使用|不用|不引入|不采用|不启用)\\s*(?:\\bsaga\\b|补偿式(?:流程|事务)|补偿事务|(?:正向|业务).{0,25}补偿|compensat(?:ing|ion).{0,25}(?:flow|transaction|workflow))|\\b(?:no|(?:do\\s+not|don\\x27t|never)\\s+(?:use|adopt|introduce|enable))\\s+(?:\\bsaga\\b|补偿式(?:流程|事务)|补偿事务|(?:正向|业务).{0,25}补偿|compensat(?:ing|ion).{0,25}(?:flow|transaction|workflow))|(?:不要|避免|禁止|不得|\\bavoid\\s+)\\s*(?:\\bsaga\\b|补偿式(?:流程|事务)|补偿事务|(?:正向|业务).{0,25}补偿|compensat(?:ing|ion).{0,25}(?:flow|transaction|workflow))"
+    },
+    {
+      "id": "pre_saga_empty_rollback",
+      "ref": "saga-empty-rollback",
+      "scope": "(?:\\bsaga\\b|补偿式(?:流程|事务)|补偿事务|(?:正向|业务).{0,25}补偿|compensat(?:ing|ion).{0,25}(?:flow|transaction|workflow))",
+      "required": [
+        "(?:补偿|compensat\\w*).{0,100}(?:检查|查询|读取|check|read|load).{0,70}(?:正向.{0,15}(?:成功|完成)(?:证明|记录|状态)?|forward.{0,25}(?:success|complete))",
+        "(?:未成功|无.{0,15}成功|不存在.{0,15}成功|未执行|not.{0,20}(?:success|complete)|no.{0,20}(?:success|forward)|空回滚|empty[ _-]?rollback).{0,120}(?:记录|写入|record|persist).{0,65}(?:空回滚|屏障|状态|empty|barrier|state)|(?:记录|写入|record|persist).{0,50}(?:空回滚|empty[ _-]?rollback)",
+        "(?:空回滚|未成功|无.{0,15}成功|empty[ _-]?rollback|no.{0,20}(?:success|forward)).{0,140}(?:(?:不|禁止|不得).{0,12}(?:执行|生效|逆向|退款|回补)|(?:skip|without|no|never).{0,25}(?:reverse|refund|compensat\\w*|side[ -]?effect))"
+      ],
+      "detail": "Saga 缺少空回滚证明及无逆向副作用边界",
+      "action": "补偿先检查正向成功证明；无证明仅持久化空回滚屏障，不产生逆向效果。",
+      "examples": {
+        "revise": "Saga 补偿先到仍直接退款。",
+        "pass": "Saga 补偿使用幂等键关联稳定状态，补偿按幂等键去重；补偿检查正向成功证明，无证明记录空回滚，空回滚不执行逆向效果；晚到正向先检查同一稳定状态屏障，空回滚后拒绝正向执行。"
+      },
+      "bad": "(?:空回滚|未成功|从未成功|empty[ _-]?rollback)[^\\n]{0,100}(?:也执行|仍执行|直接退款|执行逆向|execute[^\\n]{0,20}(?:reverse|refund))",
+      "exclude": "只读|read[ -]only|协议|protocol|序列化|serializ\\w*|映射|mapping",
+      "scope_negation": "(?:不使用|不用|不引入|不采用|不启用)\\s*(?:\\bsaga\\b|补偿式(?:流程|事务)|补偿事务|(?:正向|业务).{0,25}补偿|compensat(?:ing|ion).{0,25}(?:flow|transaction|workflow))|\\b(?:no|(?:do\\s+not|don\\x27t|never)\\s+(?:use|adopt|introduce|enable))\\s+(?:\\bsaga\\b|补偿式(?:流程|事务)|补偿事务|(?:正向|业务).{0,25}补偿|compensat(?:ing|ion).{0,25}(?:flow|transaction|workflow))|(?:不要|避免|禁止|不得|\\bavoid\\s+)\\s*(?:\\bsaga\\b|补偿式(?:流程|事务)|补偿事务|(?:正向|业务).{0,25}补偿|compensat(?:ing|ion).{0,25}(?:flow|transaction|workflow))"
+    },
+    {
+      "id": "pre_saga_hanging",
+      "ref": "saga-hanging",
+      "scope": "(?:\\bsaga\\b|补偿式(?:流程|事务)|补偿事务|(?:正向|业务).{0,25}补偿|compensat(?:ing|ion).{0,25}(?:flow|transaction|workflow))",
+      "required": [
+        "(?:晚到正向|正向|late.{0,20}forward|forward).{0,100}(?:检查|读取|check|read).{0,65}(?:同一|相同|same|shared).{0,25}(?:稳定状态|持久化状态|去重记录|状态屏障|屏障|stable[ _-]?state|durable[ _-]?state|barrier|dedup\\w*)",
+        "(?:空回滚|empty[ _-]?rollback|barrier).{0,100}(?:拒绝|不再执行|禁止执行|reject|skip|abort)|(?:拒绝|reject).{0,50}(?:晚到|正向|late|forward)|(?:拒绝|reject|skip|abort).{0,80}(?:空回滚|empty[ _-]?rollback)"
+      ],
+      "detail": "Saga 缺少晚到正向共用屏障及拒绝分支",
+      "action": "晚到正向先读取与补偿共用的稳定屏障，空回滚后拒绝执行。",
+      "examples": {
+        "revise": "Saga 晚到正向直接继续执行。",
+        "pass": "Saga 补偿使用幂等键关联稳定状态，补偿按幂等键去重；补偿检查正向成功证明，无证明记录空回滚，空回滚不执行逆向效果；晚到正向先检查同一稳定状态屏障，空回滚后拒绝正向执行。"
+      },
+      "bad": "(?:允许|继续|allow)[^\\n]{0,30}(?:晚到|迟到|late)[^\\n]{0,30}(?:执行|正向|前向|forward)|(?:晚到|迟到|late)[^\\n]{0,50}(?:直接继续|仍执行)",
+      "exclude": "只读|read[ -]only|协议|protocol|序列化|serializ\\w*|映射|mapping",
+      "scope_negation": "(?:不使用|不用|不引入|不采用|不启用)\\s*(?:\\bsaga\\b|补偿式(?:流程|事务)|补偿事务|(?:正向|业务).{0,25}补偿|compensat(?:ing|ion).{0,25}(?:flow|transaction|workflow))|\\b(?:no|(?:do\\s+not|don\\x27t|never)\\s+(?:use|adopt|introduce|enable))\\s+(?:\\bsaga\\b|补偿式(?:流程|事务)|补偿事务|(?:正向|业务).{0,25}补偿|compensat(?:ing|ion).{0,25}(?:flow|transaction|workflow))|(?:不要|避免|禁止|不得|\\bavoid\\s+)\\s*(?:\\bsaga\\b|补偿式(?:流程|事务)|补偿事务|(?:正向|业务).{0,25}补偿|compensat(?:ing|ion).{0,25}(?:flow|transaction|workflow))"
+    },
+    {
+      "id": "pre_domain_primitives",
+      "ref": "domain-primitives",
+      "scope": "金额|货币|价款|\\b(?:money|price|currency)\\b|\\b(?:amount|balance)\\s*(?::\\s*|\\s+)(?:\\w+\\.)?(?:float(?:32|64)?|u?int(?:8|16|32|64)?|decimal|money)\\b",
+      "required": [
+        "最小(?:货币)?单位|分为单位|单位为分|(?:int64|整数).{0,20}分|定点|十进制|\\b(?:minor[ _-]?units?|cents?|fixed[ -]?point|decimal)\\b",
+        "币种|货币代码|\\b(?:currency|iso[ -]?4217|cny|usd|eur)\\b"
+      ],
+      "bad": "(?:金额|货币|价款|\\b(?:money|amount|price|balance|currency)\\b)[^\\n]{0,45}\\bfloat(?:32|64)?\\b|\\bfloat(?:32|64)?\\b[^\\n]{0,45}(?:金额|货币|价款|\\b(?:money|amount|price|balance|currency)\\b)",
+      "detail": "领域金额缺少精确单位与币种，或明确使用浮点",
+      "action": "使用带精确最小单位或十进制及币种的值对象。",
+      "examples": {
+        "revise": "领域金额使用 float64。",
+        "pass": "领域金额使用整数分的最小货币单位与币种 CNY 值对象。"
+      },
+      "exclude": "只读|read[ -]only|协议|protocol|序列化|serializ\\w*|映射|mapping"
+    },
+    {
+      "id": "pre_domain_primitives",
+      "ref": "domain-primitives",
+      "scope": "(?:状态(?:建模|流转|转换|转移|类型|裸字符串)|裸字符串状态|\\b(?:order[ _]status|status[ _]transition|state[ _]machine)\\b|\\b(?:status|state).{0,20}\\bmodel)|\\b(?:status|state)\\s*(?::\\s*|\\s+)(?:string|str)\\b|\\b(?:String|str)\\s+(?:status|state)\\b|\\b(?:status|state)\\s*(?::=|=)\\s*[\\\"'][^\\\"'\\n]*[\\\"']",
+      "required": [
+        "状态.{0,30}(?:具名类型|命名类型|枚举)|\\btype\\s+\\w*(?:Status|State)\\s+string\\b|\\b(?:enum|named[ -]?type)\\b.{0,35}(?:status|state)|(?:status|state).{0,35}(?:enum|named[ -]?type)",
+        "合法(?:状态)?(?:转换|转移|流转)|(?:校验|检查).{0,25}(?:状态转换|状态转移)|\\b(?:valid|allowed|legal)\\b.{0,25}transition|transition.{0,30}(?:validate|guard|allow)"
+      ],
+      "bad": "\\b(?:status|state)\\s*(?::\\s*|\\s+)(?:string|str)\\b|\\b(?:String|str)\\s+(?:status|state)\\b|\\b(?:status|state)\\s*(?::=|=)\\s*[\\\"'][^\\\"'\\n]*[\\\"']|状态.{0,20}(?:裸字符串|普通字符串)",
+      "detail": "领域状态缺少具名类型及合法跃迁，或明确使用裸字符串",
+      "action": "用具名状态值对象及合法跃迁函数；协议字符串只在适配层映射。",
+      "examples": {
+        "revise": "领域状态建模使用裸字符串状态。",
+        "pass": "领域状态建模采用具名类型，统一校验合法状态转换。"
+      },
+      "exclude": "协议|protocol|序列化|serializ\\w*|映射|mapping|\\bdto\\b|\\btype\\s+\\w+\\s+string\\b|只读|read[ -]only"
+    }
+  ],
+  "sentence_boundary": "[\\n。！？]|\\.\\s+|但是|但仍|然而|不过|但|\\s+(?:but|however|yet)\\s+",
+  "clause_boundary": "[，,；;]|但是|但仍|然而|不过|而且|并且|但|\\s+(?:but|however|yet)\\s+",
+  "non_design": "错误示例|反例|文档(?:中)?(?:的)?(?:示例|例子|举例)|(?:bad[ -]?|counter[ -]?|documentation\\s+|docs?\\s+)example",
+  "scope_exclude": "只读|read[ -]only|协议|protocol|序列化|serializ\\w*|映射|mapping",
+  "negative_protection": "(?:空回滚|未成功|无.{0,15}成功|empty[ _-]?rollback|no.{0,20}(?:success|forward)).{0,140}(?:(?:不|禁止|不得).{0,12}(?:执行|生效|逆向|退款|回补)|(?:skip|without|no|never).{0,25}(?:reverse|refund|compensat\\w*|side[ -]?effect))|(?:空回滚|empty[ _-]?rollback|barrier).{0,100}(?:拒绝|不再执行|禁止执行|reject|skip|abort)|(?:拒绝|reject).{0,50}(?:晚到|正向|late|forward)|(?:拒绝|reject|skip|abort).{0,80}(?:空回滚|empty[ _-]?rollback)",
+  "protection_continuation": "^(?:并|且)?(?:通过|使用|采用|以|由|受控|限制|并发上限|有界|semaphore|worker pool|using\\b|via\\b|with\\b|bounded\\b|limit\\b|uses?\\b|bounded by\\b|limited by\\b)",
+  "coordination": "(?:并|且)(不用|不使用|不采用|没有|仍|直接|继续|重复|执行|启动|复制|调用|依赖|使用|改用|改为|把|将)|\\band\\s+(?:still\\s+)?(?:uses?|calls?|depends?|binds?|repeats?|cop(?:y|ies)|duplicates?|spawns?|executes?|drops?|creates?|starts?|ignores?|discards?|replaces?|unbounded|unlimited|for\\s+each)\\b|\\band\\s+(?:(?:do|does|did)\\s+not\\s+(?:use|adopt|employ)|(?:not|never)\\s+(?:use|using|adopt|adopting|employ|employing)|without|no)\\b",
+  "scope_reset": "领域|核心|聚合根|\\b(?:domain|core|aggregate[ _-]?root)\\b",
+  "protection_unrelated": "另一个|另一|其他|其它|无关|独立|\\b(?:another|other|unrelated|separate)\\b"
+}

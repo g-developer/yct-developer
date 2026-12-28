@@ -1,0 +1,593 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yct-developer.local/schemas/session-state.v2.json",
+  "title": "SessionStateV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "session_id",
+    "context_id",
+    "host",
+    "repo_root_hash",
+    "knowledge_generation_id",
+    "created_at",
+    "updated_at",
+    "current_state",
+    "turn_index",
+    "repo_profile",
+    "active_scenes",
+    "token_budget",
+    "rule_instances",
+    "file_fingerprints",
+    "pending_injections",
+    "cooldown_registry",
+    "stop_guard"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "2.1"
+    },
+    "session_id": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 128
+    },
+    "context_id": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 128
+    },
+    "host": {
+      "type": "string",
+      "enum": [
+        "agy",
+        "claude",
+        "codex",
+        "git",
+        "ci"
+      ]
+    },
+    "repo_root_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "knowledge_generation_id": {
+      "type": "string",
+      "minLength": 4
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "current_state": {
+      "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/LifecycleEventV2"
+    },
+    "turn_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "repo_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "languages",
+        "frameworks",
+        "datastores",
+        "policy_sha256",
+        "base_ref"
+      ],
+      "properties": {
+        "languages": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "go",
+              "java",
+              "python",
+              "typescript",
+              "sql",
+              "c_cpp"
+            ]
+          }
+        },
+        "frameworks": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "datastores": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "policy_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "base_ref": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "active_scenes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/SceneTagV2"
+      }
+    },
+    "token_budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window_turns",
+        "window_limit_tokens",
+        "window_injected_tokens",
+        "blocking_injected_tokens",
+        "current_turn_injected_tokens",
+        "novelty_reserve_max_scenes",
+        "novelty_reserve_used_scenes",
+        "novelty_reserve_per_scene_tokens",
+        "compaction_resets",
+        "budget_exhausted"
+      ],
+      "properties": {
+        "window_turns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "window_limit_tokens": {
+          "type": "integer",
+          "minimum": 300,
+          "maximum": 10000
+        },
+        "window_injected_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "window_charges": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "turn",
+              "tokens"
+            ],
+            "properties": {
+              "turn": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "tokens": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "blocking_injected_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "current_turn_injected_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "novelty_reserve_max_scenes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "novelty_reserve_used_scenes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "novelty_reserve_per_scene_tokens": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 400
+        },
+        "compaction_resets": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "budget_exhausted": {
+          "type": "boolean"
+        }
+      }
+    },
+    "rule_instances": {
+      "type": "array",
+      "description": "open_obligations 从本数组中 obligation_status=='open_required' 的站点实例确定性派生，绝不另造第二账本",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "entity_type",
+          "entity_id",
+          "scope_key",
+          "obligation_status",
+          "display_state",
+          "fired_count",
+          "display_suppressed_count",
+          "last_transition_at",
+          "auto_resolved_reason"
+        ],
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "L0_core",
+              "L1_scene_playbook",
+              "L1_card",
+              "L2_evidence"
+            ]
+          },
+          "entity_id": {
+            "type": "string",
+            "minLength": 4
+          },
+          "scope_key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "track_b_severity": {
+            "type": "string",
+            "enum": [
+              "block",
+              "audit_required",
+              "advisory"
+            ]
+          },
+          "track_b_summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "track_b_predicate_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "track_b_predicate_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "track_b_verdict": {
+            "type": "string",
+            "enum": [
+              "SAFE",
+              "VIOLATED",
+              "DEFERRED"
+            ]
+          },
+          "track_b_owner": {
+            "type": "string",
+            "minLength": 1
+          },
+          "track_b_evidence": {
+            "type": "string",
+            "minLength": 1
+          },
+          "track_b_resolution_note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "obligation_status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "armed",
+              "open_required",
+              "resolved"
+            ]
+          },
+          "display_state": {
+            "type": "string",
+            "enum": [
+              "DORMANT",
+              "ARMED",
+              "FIRED",
+              "RESOLVED",
+              "SUPPRESSED"
+            ]
+          },
+          "fired_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "display_suppressed_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "last_transition_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "auto_resolved_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "file_fingerprints": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "blob_sha256",
+          "parse_status",
+          "last_trusted_blob_sha256",
+          "sites",
+          "updated_at_turn"
+        ],
+        "properties": {
+          "blob_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "parse_status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "syntax_error",
+              "partial",
+              "unparsed"
+            ]
+          },
+          "last_trusted_blob_sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "site_id",
+                "rel_path",
+                "qualified_symbol",
+                "construct_identity",
+                "fingerprint",
+                "confidence",
+                "clean_absent_count"
+              ],
+              "properties": {
+                "site_id": {
+                  "type": "string",
+                  "minLength": 4
+                },
+                "rel_path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "qualified_symbol": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "construct_identity": {
+                  "type": "string",
+                  "minLength": 4
+                },
+                "fingerprint": {
+                  "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/FingerprintV2"
+                },
+                "confidence": {
+                  "type": "string",
+                  "enum": [
+                    "high",
+                    "medium"
+                  ]
+                },
+                "clean_absent_count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "updated_at_turn": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "pending_injections": {
+      "type": "array",
+      "description": "同 turn 有效（valid_turn == created_at_turn）、至多一次（at-most-once）跨步投递队列；禁止写入原始 prompt、stderr 或敏感文本",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "injection_id",
+          "event_dedup_key",
+          "created_at_turn",
+          "valid_turn",
+          "same_turn_only",
+          "source_event",
+          "fsm_state",
+          "entity_ids",
+          "token_estimate",
+          "payload_markdown",
+          "delivery_state",
+          "host_consumption",
+          "emitted_at_step"
+        ],
+        "properties": {
+          "injection_id": {
+            "type": "string",
+            "minLength": 4
+          },
+          "event_dedup_key": {
+            "type": "string",
+            "minLength": 6
+          },
+          "created_at_turn": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "valid_turn": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "same_turn_only": {
+            "type": "boolean",
+            "const": true
+          },
+          "source_event": {
+            "type": "string",
+            "minLength": 2
+          },
+          "fsm_state": {
+            "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/LifecycleEventV2"
+          },
+          "entity_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "token_estimate": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600
+          },
+          "track_b_notice": {
+            "type": "boolean"
+          },
+          "payload_markdown": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 2400
+          },
+          "delivery_state": {
+            "type": "string",
+            "enum": [
+              "enqueued",
+              "emitted_to_stdout",
+              "dropped_turn_ended",
+              "dropped_budget",
+              "dropped_invalid_output"
+            ]
+          },
+          "host_consumption": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "observed_in_transcript"
+            ]
+          },
+          "emitted_at_step": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "cooldown_registry": {
+      "type": "object",
+      "description": "冷却键 (<context_id>|<entity_id>|<scope_key>) 仅控制展示抑制，永不关闭义务",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "last_fired_turn",
+          "cooldown_scope",
+          "rearm_eligible"
+        ],
+        "properties": {
+          "last_fired_turn": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cooldown_scope": {
+            "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/CooldownScopeV2"
+          },
+          "rearm_eligible": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "stop_guard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "last_worktree_sha",
+        "open_required_count",
+        "stop_mode",
+        "baseline_dirty_files_count",
+        "continuation_count",
+        "last_stop_decision"
+      ],
+      "properties": {
+        "last_worktree_sha": {
+          "oneOf": [
+            {
+              "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/GitTreeShaV2"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "open_required_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stop_mode": {
+          "type": "string",
+          "enum": [
+            "advisory",
+            "enforce"
+          ]
+        },
+        "baseline_dirty_files_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "continuation_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_stop_decision": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "advisory_summary",
+            "continue",
+            "block",
+            "noop"
+          ]
+        }
+      }
+    }
+  }
+}

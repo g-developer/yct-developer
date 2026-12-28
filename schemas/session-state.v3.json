@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yct-developer.local/schemas/session-state.v3.json",
+  "title": "SessionStateV3",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "state", "evidence", "coverage", "operations"],
+  "properties": {
+    "schema_version": {"const": "3.0"},
+    "state": {"$ref": "session-state.v2.json"},
+    "evidence": {"type": "array", "items": {"$ref": "#/$defs/fileEvidence"}},
+    "coverage": {"type": "array", "items": {"$ref": "#/$defs/coverage"}},
+    "operations": {"type": "array", "items": {"$ref": "#/$defs/operation"}}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "coverageState": {
+      "enum": ["complete", "partial", "syntax_invalid", "truncated", "external_unavailable", "unsupported_domain"]
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["predicate", "subject", "state"],
+      "properties": {
+        "predicate": {"type": "string", "minLength": 1},
+        "subject": {"type": "string", "minLength": 1},
+        "state": {"$ref": "#/$defs/coverageState"}
+      }
+    },
+    "strings": {"type": "array", "items": {"type": "string"}},
+    "factDigest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subject", "capability", "scope"],
+      "properties": {
+        "subject": {"type": "string", "minLength": 1},
+        "capability": {"type": "string", "minLength": 1},
+        "scope": {"type": "string", "minLength": 1},
+        "build": {"$ref": "#/$defs/strings"},
+        "signatures": {"$ref": "#/$defs/strings"},
+        "dependencies": {"$ref": "#/$defs/strings"},
+        "sequence": {"$ref": "#/$defs/strings"},
+        "severity": {"type": "string"}
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["obligation_id", "card_id", "card_title", "card_stack", "signal_id", "domain", "severity", "anchor", "file", "section_or_symbol", "line_start", "line_end", "evidence_snippet", "falsifier_question", "required_verdicts"],
+      "properties": {
+        "obligation_id": {"type": "string", "pattern": "^ob_[a-f0-9]{64}$"},
+        "card_id": {"type": "string", "minLength": 1},
+        "predicate_id": {"type": "string", "minLength": 1},
+        "predicate_version": {"type": "integer", "minimum": 1},
+        "card_title": {"type": "string"},
+        "card_stack": {"type": "string"},
+        "signal_id": {"type": "string"},
+        "domain": {"type": "string"},
+        "severity": {"type": "string"},
+        "anchor": {"type": "string"},
+        "file": {"type": "string", "minLength": 1},
+        "section_or_symbol": {"type": "string"},
+        "line_start": {"type": "integer"},
+        "line_end": {"type": "integer"},
+        "evidence_snippet": {"type": "string"},
+        "falsifier_question": {"type": "string"},
+        "required_verdicts": {"$ref": "#/$defs/strings"}
+      }
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue_key", "finding", "fact", "rule_revision", "change", "present"],
+      "properties": {
+        "issue_key": {"type": "string", "pattern": "^ob_[a-f0-9]{64}$"},
+        "finding": {"$ref": "#/$defs/finding"},
+        "fact": {"$ref": "#/$defs/factDigest"},
+        "rule_revision": {"type": "string"},
+        "change": {"enum": ["introduced", "worsened", "touched_unchanged", "unchanged_legacy", "removed", "unattributable"]},
+        "present": {"type": "boolean"},
+        "resolution": {"$ref": "#/$defs/resolution"},
+        "resolution_validity": {"enum": ["valid", "invalid", "audit_pending", "unverified"]}
+      }
+    },
+    "resolution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["digest", "rule_revision"],
+      "properties": {
+        "digest": {"$ref": "#/$defs/sha256"},
+        "rule_revision": {"type": "string"}
+      }
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "line", "column"],
+      "properties": {
+        "file": {"type": "string", "minLength": 1},
+        "line": {"type": "integer", "minimum": 1},
+        "column": {"type": "integer", "minimum": 1}
+      }
+    },
+    "topologyFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue_key", "kind", "subject", "anchors", "coverage"],
+      "properties": {
+        "issue_key": {"type": "string", "pattern": "^topology_[a-f0-9]{64}$"},
+        "kind": {"type": "string"},
+        "subject": {"type": "string"},
+        "anchors": {"type": "array", "items": {"$ref": "#/$defs/anchor"}},
+        "coverage": {"$ref": "#/$defs/coverageState"},
+        "fact": {"$ref": "#/$defs/factDigest"}
+      }
+    },
+    "signal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["signal_id", "domain", "adapter_kind", "file", "section_or_symbol", "line_start", "line_end", "severity", "confidence", "snippet", "detail", "suggested_action"],
+      "properties": {
+        "signal_id": {"type": "string"},
+        "domain": {"type": "string"},
+        "adapter_kind": {"type": "string"},
+        "file": {"type": "string"},
+        "section_or_symbol": {"type": "string"},
+        "line_start": {"type": "integer"},
+        "line_end": {"type": "integer"},
+        "severity": {"type": "string"},
+        "confidence": {"type": "string"},
+        "snippet": {"type": "string"},
+        "detail": {"type": "string"},
+        "suggested_action": {"type": "string"},
+        "canonical_family": {"type": "string"},
+        "dedup_key": {"type": "string"},
+        "folded_signals": {"$ref": "#/$defs/strings"}
+      }
+    },
+    "topologyIssue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue_key", "kind", "subject", "witnesses", "rule_revision", "change"],
+      "properties": {
+        "issue_key": {"type": "string", "pattern": "^topology_[a-f0-9]{64}$"},
+        "kind": {"type": "string"},
+        "subject": {"type": "string"},
+        "witnesses": {"type": "array", "items": {"$ref": "#/$defs/topologyFact"}},
+        "rule_revision": {"type": "string"},
+        "change": {"enum": ["introduced", "worsened", "touched_unchanged", "unchanged_legacy", "removed", "unattributable"]},
+        "resolution": {"$ref": "#/$defs/resolution"},
+        "resolution_validity": {"enum": ["valid", "invalid", "audit_pending", "unverified"]}
+      }
+    },
+    "fileEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "signals", "issues"],
+      "properties": {
+        "file": {"type": "string", "minLength": 1},
+        "signals": {"type": "array", "items": {"$ref": "#/$defs/signal"}},
+        "issues": {"type": "array", "items": {"$ref": "#/$defs/issue"}},
+        "topology": {"type": "array", "items": {"$ref": "#/$defs/topologyIssue"}},
+        "sites": {"type": "array", "items": {"$ref": "session-state.v2.json#/properties/file_fingerprints/additionalProperties/properties/sites/items"}}
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["other_inputs_sha256", "sites"],
+      "properties": {
+        "other_inputs_sha256": {"$ref": "#/$defs/sha256"},
+        "sites": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["identity", "symbol"],
+            "properties": {
+              "identity": {"$ref": "#/$defs/sha256"},
+              "symbol": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "fingerprints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["blob_sha256", "parse_status", "sites"],
+      "properties": {
+        "blob_sha256": {"$ref": "#/$defs/sha256"},
+        "parse_status": {"enum": ["ok", "syntax_error", "partial", "unparsed"]},
+        "imports": {"$ref": "#/$defs/strings"},
+        "sites": {"type": "array", "items": {"$ref": "session-state.v2.json#/properties/file_fingerprints/additionalProperties/properties/sites/items"}},
+        "wire_shape": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["package", "fields"],
+          "properties": {
+            "package": {"type": "string"},
+            "fields": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type"],
+                "properties": {
+                  "type": {"type": "string"},
+                  "json": {"type": "string"},
+                  "explicit_json": {"type": "boolean"}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fingerprints", "coverage", "issues"],
+      "properties": {
+        "fingerprints": {"$ref": "#/$defs/fingerprints"},
+        "coverage": {"type": "array", "items": {"$ref": "#/$defs/coverage"}},
+        "issues": {"type": "array", "items": {"$ref": "#/$defs/issue"}},
+        "lock_inputs": {"$ref": "#/$defs/sha256"},
+        "semantics": {"$ref": "#/$defs/sha256"},
+        "build": {"$ref": "#/$defs/sha256"},
+        "signal_keys": {"$ref": "#/$defs/strings"},
+        "state_scope": {"$ref": "#/$defs/scope"},
+        "topology": {"type": "array", "items": {"$ref": "#/$defs/topologyFact"}}
+      }
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "tool_id", "turn", "before_sha256", "before_exists", "after_sha256", "consumed"],
+      "properties": {
+        "file": {"type": "string", "minLength": 1},
+        "tool_id": {"type": "string", "minLength": 1},
+        "turn": {"type": "integer", "minimum": 0},
+        "before_sha256": {"$ref": "#/$defs/sha256"},
+        "before_exists": {"type": "boolean"},
+        "after_sha256": {"$ref": "#/$defs/sha256"},
+        "consumed": {"type": "boolean"},
+        "before": {"$ref": "#/$defs/observation"}
+      },
+      "if": {"properties": {"consumed": {"const": true}}},
+      "then": {"not": {"required": ["before"]}},
+      "else": {"required": ["before"]}
+    }
+  }
+}

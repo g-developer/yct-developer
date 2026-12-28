@@ -1,0 +1,345 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yct-developer.local/schemas/reactive-activation.v2.json",
+  "title": "ReactiveActivationV2",
+  "description": "v1.2.1 收口版活性契约：彻底移除顶层 response_mode，将其下移至 trigger_specs[] 每条触发器并按 kind 严格锁定阻断与义务立项权限。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lifecycle_events",
+    "trigger_specs",
+    "cooldown_scope",
+    "auto_resolve_by",
+    "max_inject_tokens",
+    "priority"
+  ],
+  "properties": {
+    "lifecycle_events": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/LifecycleEventV2"
+      }
+    },
+    "trigger_specs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "response_mode"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "scene_intent",
+              "contract_path",
+              "code_transition",
+              "error_pattern"
+            ]
+          },
+          "response_mode": {
+            "type": "string",
+            "enum": [
+              "nudge_inject",
+              "arm_obligation",
+              "hard_block"
+            ]
+          },
+          "scene_tags": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/SceneTagV2"
+            }
+          },
+          "min_confidence": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "path_globs": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 2
+            }
+          },
+          "fingerprints": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/FingerprintV2"
+            }
+          },
+          "transition": {
+            "type": "string",
+            "enum": [
+              "introduced",
+              "modified",
+              "persisted"
+            ]
+          },
+          "error_signatures": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/ErrorSignatureV2"
+            }
+          },
+          "track_a_rule_id": {
+            "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/KnownTrackABlockRuleIDV2"
+          },
+          "policy_rule_ref": {
+            "type": "string",
+            "pattern": "^policy\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "scene_intent"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "required": [
+                "scene_tags"
+              ],
+              "properties": {
+                "response_mode": {
+                  "const": "nudge_inject"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "error_pattern"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "required": [
+                "error_signatures"
+              ],
+              "properties": {
+                "response_mode": {
+                  "const": "nudge_inject"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "contract_path"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "required": [
+                "path_globs"
+              ],
+              "properties": {
+                "response_mode": {
+                  "enum": [
+                    "nudge_inject",
+                    "hard_block"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "code_transition"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "required": [
+                "fingerprints",
+                "transition"
+              ],
+              "properties": {
+                "response_mode": {
+                  "enum": [
+                    "nudge_inject",
+                    "arm_obligation"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "response_mode": {
+                  "const": "hard_block"
+                }
+              },
+              "required": [
+                "response_mode"
+              ]
+            },
+            "then": {
+              "properties": {
+                "kind": {
+                  "const": "contract_path"
+                }
+              },
+              "anyOf": [
+                {
+                  "required": [
+                    "track_a_rule_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "policy_rule_ref"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "response_mode": {
+                  "const": "arm_obligation"
+                }
+              },
+              "required": [
+                "response_mode"
+              ]
+            },
+            "then": {
+              "required": [
+                "fingerprints",
+                "transition",
+                "min_confidence"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "code_transition"
+                },
+                "min_confidence": {
+                  "enum": [
+                    "medium",
+                    "high"
+                  ]
+                },
+                "fingerprints": {
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/DeterministicFingerprintV2"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "cooldown_scope": {
+      "$ref": "https://yct-developer.local/schemas/shared-defs.v2.json#/$defs/CooldownScopeV2"
+    },
+    "auto_resolve_by": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "fingerprint_removed",
+          "obligation_verified_safe",
+          "contract_test_passed",
+          "error_cleared_on_rerun",
+          "manual_ack"
+        ]
+      }
+    },
+    "max_inject_tokens": {
+      "type": "integer",
+      "minimum": 40,
+      "maximum": 350
+    },
+    "priority": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "trigger_specs": {
+            "contains": {
+              "type": "object",
+              "properties": {
+                "response_mode": {
+                  "enum": [
+                    "arm_obligation",
+                    "hard_block"
+                  ]
+                }
+              },
+              "required": [
+                "response_mode"
+              ]
+            }
+          }
+        },
+        "required": [
+          "trigger_specs"
+        ]
+      },
+      "then": {
+        "properties": {
+          "auto_resolve_by": {
+            "minItems": 1,
+            "not": {
+              "contains": {
+                "const": "manual_ack"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "schema_version": "2.0",
+  "benchmark_id": "yct-developer-v2-phase1b0-track-b",
+  "rfc_ref": "RFC-001 v1.2.1 §5.1 Table 5-1 & Table 5-2",
+  "frozen_before_cards": true,
+  "frozen_at": "2026-12-16",
+  "statistical_honesty_note": "0/9 false blocks on fixed synthetic NEG-01..09 has a one-sided 95% binomial upper bound of ~28.3% even under i.i.d.; Phase 1 does not claim real-world false-block rate < 1%.",
+  "files": {
+    "pos_cases": {
+      "path": "pos_cases.json",
+      "sha256": "08163b6dab2a15def61df661b29a8fba1d46b59cff6f100028fe79cf8e4e5fb3",
+      "count": 12
+    },
+    "neg_cases": {
+      "path": "neg_cases.json",
+      "sha256": "9ac16394a2b68fc796c6794115d94e8967038824d0521341db502364a74e6df4",
+      "count": 9
+    }
+  },
+  "counts": {
+    "pos_total": 12,
+    "neg_total": 9,
+    "total": 21,
+    "pos_second_party_blind": 7,
+    "neg_second_party_blind": 5,
+    "second_party_blind_total": 12,
+    "second_party_blind_ratio": 0.5714
+  },
+  "pos_ids": [
+    "POS-01",
+    "POS-02",
+    "POS-03",
+    "POS-04",
+    "POS-05",
+    "POS-06",
+    "POS-07",
+    "POS-08",
+    "POS-09",
+    "POS-10",
+    "POS-11",
+    "POS-12"
+  ],
+  "neg_ids": [
+    "NEG-01",
+    "NEG-02",
+    "NEG-03",
+    "NEG-04",
+    "NEG-05",
+    "NEG-06",
+    "NEG-07",
+    "NEG-08",
+    "NEG-09"
+  ]
+}

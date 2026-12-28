@@ -1,0 +1,134 @@
+version: "2.0"
+total_fingerprints: 20
+deterministic_fingerprints_count: 19
+generated_schema_defs: "schemas/shared-defs.v2.json#/$defs/FingerprintV2"
+fingerprints:
+  - id: sql_upsert_partial_overwrite
+    category: storage
+    extractor_mode: deterministic
+    max_confidence: high
+    phase: "1b"
+  - id: temporal_history_in_place_mutation
+    category: storage
+    extractor_mode: deterministic
+    max_confidence: medium
+    phase: "2"
+  - id: tx_boundary_and_rollback_ctx
+    category: storage
+    extractor_mode: deterministic
+    max_confidence: high
+    phase: "1b"
+  - id: batch_n_plus_1_io
+    category: storage
+    extractor_mode: deterministic
+    max_confidence: medium
+    phase: "2"
+  - id: unbounded_query_or_pagination
+    category: storage
+    extractor_mode: deterministic
+    max_confidence: medium
+    phase: "2"
+  - id: nested_timeout_truncation
+    category: resilience
+    extractor_mode: deterministic
+    max_confidence: high
+    phase: "1b"
+  - id: missing_deadline_propagation
+    category: resilience
+    extractor_mode: deterministic
+    max_confidence: high
+    phase: "1b"
+  - id: negative_result_caching
+    category: cache
+    extractor_mode: deterministic
+    max_confidence: high
+    phase: "1b"
+  - id: cache_db_race_invalidation
+    category: cache
+    extractor_mode: deterministic
+    max_confidence: medium
+    phase: "2"
+  - id: unbounded_subprocess_pipe
+    category: concurrency
+    extractor_mode: deterministic
+    max_confidence: high
+    phase: "1b"
+  - id: goroutine_panic_isolation
+    category: concurrency
+    extractor_mode: deterministic
+    max_confidence: medium
+    phase: "2"
+  - id: lock_across_blocking_io
+    category: concurrency
+    extractor_mode: deterministic
+    max_confidence: high
+    phase: "1b"
+  - id: cross_layer_state_routing
+    category: contract
+    extractor_mode: deterministic
+    max_confidence: medium
+    phase: "2"
+  - id: silent_fail_closed_drop
+    category: contract
+    extractor_mode: deterministic
+    max_confidence: medium
+    phase: "2"
+  - id: public_wire_compat_mutation
+    category: contract
+    extractor_mode: deterministic
+    max_confidence: medium
+    phase: "2"
+  - id: symlink_traversal_guard
+    category: security
+    extractor_mode: deterministic
+    max_confidence: medium
+    phase: "2"
+  - id: secret_or_auth_boundary
+    category: security
+    extractor_mode: deterministic
+    max_confidence: medium
+    phase: "2"
+  - id: precision_and_time_boundary
+    category: performance
+    extractor_mode: deterministic
+    max_confidence: medium
+    phase: "2"
+  - id: unbounded_payload_memory
+    category: performance
+    extractor_mode: deterministic
+    max_confidence: high
+    phase: "1b"
+  - id: non_idempotent_retry_side_effect
+    category: resilience
+    extractor_mode: retrieval_only
+    max_confidence: retrieval_only
+    phase: "2"
+unlocks:
+  symlink_traversal_guard:
+    layers: ["os_kernel"]
+    topics: ["file_io", "security_basics"]
+    rationale: "解锁 APUE/POSIX 关于 O_NOFOLLOW、路径根逃逸与原子文件替换的跨语言铁律"
+  unbounded_subprocess_pipe:
+    layers: ["os_kernel"]
+    topics: ["subprocess", "resilience", "performance"]
+    rationale: "解锁 APUE 关于子进程管道缓冲死锁、僵尸回收与标准错误排空的底层铁律"
+  nested_timeout_truncation:
+    layers: ["network_stack"]
+    topics: ["timeout", "resilience"]
+    rationale: "解锁 UNP/HTTP 关于连接/读/写超时与半关闭传播的应用适用条目"
+  missing_deadline_propagation:
+    layers: ["network_stack"]
+    topics: ["timeout", "resilience"]
+    rationale: "解锁网络阻塞调用缺截止时间引发连接耗尽的通用铁律"
+  lock_across_blocking_io:
+    layers: ["os_kernel"]
+    topics: ["concurrency", "performance"]
+    rationale: "解锁 OS 并发章关于临界区阻塞导致锁护航与死锁的跨语言原理"
+  goroutine_panic_isolation:
+    layers: ["os_kernel"]
+    topics: ["concurrency", "resilience"]
+    rationale: "解锁线程/协程生命周期回收与取消协作通用原理"
+  unbounded_payload_memory:
+    layers: ["network_stack", "os_kernel"]
+    topics: ["security_basics", "performance"]
+    rationale: "解锁网络流与归档解压缩内存放大防护原则"

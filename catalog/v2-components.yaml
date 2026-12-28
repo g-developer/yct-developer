@@ -1,0 +1,207 @@
+version: "2.1"
+total_components: 29
+generated_schema_defs: "schemas/shared-defs.v2.json#/$defs/ComponentV2"
+components:
+  - id: sql_generic
+    category: data_storage
+    hard_gate_eligible: false
+    description: "通用关系型 SQL 数据库抽象"
+  - id: postgres
+    category: data_storage
+    hard_gate_eligible: true
+    description: "PostgreSQL 数据库"
+  - id: mysql
+    category: data_storage
+    hard_gate_eligible: true
+    description: "MySQL 数据库"
+  - id: mysql_innodb
+    category: data_storage
+    hard_gate_eligible: true
+    description: "MySQL InnoDB 存储引擎"
+  - id: sqlite
+    category: data_storage
+    hard_gate_eligible: true
+    description: "SQLite 嵌入式数据库"
+  - id: redis
+    category: data_storage
+    hard_gate_eligible: true
+    description: "Redis 键值存储与缓存"
+  - id: redis_sentinel
+    category: data_storage
+    hard_gate_eligible: true
+    description: "Redis Sentinel 高可用哨兵集群"
+  - id: mongodb
+    category: data_storage
+    hard_gate_eligible: true
+    description: "MongoDB 文档数据库"
+  - id: local_cache
+    category: data_storage
+    hard_gate_eligible: false
+    description: "进程内本地缓存（含手写 map/LRU）"
+  - id: http_cache
+    category: data_storage
+    hard_gate_eligible: false
+    description: "HTTP/CDN 代理缓存"
+  - id: http_client
+    category: network_messaging
+    hard_gate_eligible: false
+    description: "HTTP 客户端调用"
+  - id: http_server
+    category: network_messaging
+    hard_gate_eligible: false
+    description: "HTTP 服务端处理"
+  - id: rpc_client
+    category: network_messaging
+    hard_gate_eligible: false
+    description: "通用 RPC 客户端调用"
+  - id: grpc
+    category: network_messaging
+    hard_gate_eligible: true
+    description: "gRPC 远程过程调用"
+  - id: mq_broker
+    category: network_messaging
+    hard_gate_eligible: false
+    description: "消息队列与事件代理"
+  - id: subprocess
+    category: runtime_system
+    hard_gate_eligible: false
+    description: "子进程启动与管道通信"
+  - id: archive
+    category: runtime_system
+    hard_gate_eligible: false
+    description: "归档与压缩流处理（zip/tar/gzip）"
+  - id: file_io
+    category: runtime_system
+    hard_gate_eligible: false
+    description: "本地文件与路径 I/O"
+  - id: concurrency
+    category: runtime_system
+    hard_gate_eligible: false
+    description: "线程/协程/锁/同步并发原语"
+  - id: serialization
+    category: runtime_system
+    hard_gate_eligible: false
+    description: "JSON/YAML/Protobuf/二进制编解码"
+  - id: auth_jwt
+    category: runtime_system
+    hard_gate_eligible: false
+    description: "身份认证、鉴权与 JWT 令牌"
+  - id: tls_crypto
+    category: runtime_system
+    hard_gate_eligible: false
+    description: "TLS 传输安全与加密随机数"
+  - id: docker
+    category: build_frontend
+    hard_gate_eligible: true
+    description: "Docker 容器与镜像构建"
+  - id: dom_browser
+    category: build_frontend
+    hard_gate_eligible: true
+    description: "浏览器 DOM 与前端运行时"
+  - id: gin
+    category: framework
+    hard_gate_eligible: true
+    description: "Go Gin Web 框架"
+  - id: spring
+    category: framework
+    hard_gate_eligible: true
+    description: "Java Spring 框架"
+  - id: fastapi
+    category: framework
+    hard_gate_eligible: true
+    description: "Python FastAPI 框架"
+  - id: react
+    category: framework
+    hard_gate_eligible: true
+    description: "TypeScript/JS React 框架"
+  - id: nextjs
+    category: framework
+    hard_gate_eligible: true
+    description: "TypeScript/JS Next.js 框架"
+stdlib_mappings:
+  go:
+    - import: "database/sql"
+      components: [sql_generic]
+    - import: "net/http"
+      components: [http_client, http_server]
+    - import: "os/exec"
+      components: [subprocess]
+    - import: "archive/zip"
+      components: [archive]
+    - import: "archive/tar"
+      components: [archive]
+    - import: "compress/*"
+      components: [archive]
+    - import: "os"
+      components: [file_io]
+    - import: "path/filepath"
+      components: [file_io]
+    - import: "io/fs"
+      components: [file_io]
+    - import: "sync"
+      components: [concurrency]
+    - import: "sync/atomic"
+      components: [concurrency]
+    - import: "context"
+      components: [concurrency]
+    - import: "encoding/json"
+      components: [serialization]
+    - import: "encoding/xml"
+      components: [serialization]
+    - import: "encoding/gob"
+      components: [serialization]
+    - import: "encoding/binary"
+      components: [serialization]
+    - import: "crypto/*"
+      components: [tls_crypto]
+    - import: "crypto/tls"
+      components: [tls_crypto]
+    - import: "crypto/rand"
+      components: [tls_crypto]
+  python:
+    - import: "sqlite3"
+      components: [sqlite]
+    - import: "urllib"
+      components: [http_client]
+    - import: "http.client"
+      components: [http_client]
+    - import: "subprocess"
+      components: [subprocess]
+    - import: "zipfile"
+      components: [archive]
+    - import: "tarfile"
+      components: [archive]
+    - import: "threading"
+      components: [concurrency]
+    - import: "asyncio"
+      components: [concurrency]
+    - import: "json"
+      components: [serialization]
+  typescript:
+    - import: "fetch"
+      components: [http_client]
+    - import: "http"
+      components: [http_client, http_server]
+    - import: "https"
+      components: [http_client, http_server]
+    - import: "child_process"
+      components: [subprocess]
+    - import: "fs"
+      components: [file_io]
+    - import: "JSON"
+      components: [serialization]
+    - import: "document"
+      components: [dom_browser]
+    - import: "window"
+      components: [dom_browser]
+  java:
+    - import: "java.sql.*"
+      components: [sql_generic]
+    - import: "java.net.http.*"
+      components: [http_client]
+    - import: "ProcessBuilder"
+      components: [subprocess]
+    - import: "java.util.zip.*"
+      components: [archive]
+    - import: "java.util.concurrent.*"
+      components: [concurrency]

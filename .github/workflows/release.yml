@@ -1,0 +1,149 @@
+name: Verify and Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional tag name for manual release (defaults to current tag or dev-manual)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify runtime purity (no raw PDFs/books/asset-map)
+        run: |
+          if find . -maxdepth 4 \( -path './sources*' -o -path './languages*' -o -path './frameworks*' -o -name '*.pdf' -o -name '*.markdown' -o -name 'asset-map.json' \) | grep -q .; then
+            echo "Disallowed source/PDF/markdown artifact detected in distribution tree!" >&2
+            exit 1
+          fi
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: yct-developer/go.mod
+          cache-dependency-path: yct-developer/go.sum
+
+      - name: Run Go vet & tests
+        working-directory: yct-developer
+        env:
+          GOMAXPROCS: "2"
+        run: |
+          go vet ./...
+          go test -timeout 25m -p 2 -cpu 2 ./...
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify runtime purity (no raw PDFs/books/asset-map)
+        run: |
+          if find . -maxdepth 4 \( -path './sources*' -o -path './languages*' -o -path './frameworks*' -o -name '*.pdf' -o -name '*.markdown' -o -name 'asset-map.json' \) | grep -q .; then
+            echo "Disallowed source/PDF/markdown artifact detected in distribution tree!" >&2
+            exit 1
+          fi
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: yct-developer/go.mod
+          cache-dependency-path: yct-developer/go.sum
+
+      - name: Run Go vet
+        working-directory: yct-developer
+        run: go vet ./...
+
+      - name: Resolve version and revision
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${{ github.event.inputs.tag }}" ]]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="v2.0.${GITHUB_RUN_NUMBER}"
+          fi
+          VERSION="${TAG#v}"
+          REV="$(git rev-parse --short=12 HEAD)"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "rev=${REV}" >> "$GITHUB_OUTPUT"
+
+      - name: Build cross-platform binaries and skill bundle
+        run: |
+          mkdir -p dist
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER="${{ steps.meta.outputs.version }}"
+          REV="${{ steps.meta.outputs.rev }}"
+          LDFLAGS="-s -w -X main.version=${VER} -X main.revision=${REV}"
+
+          for target in "darwin arm64" "darwin amd64" "linux amd64" "linux arm64"; do
+            set -- $target
+            GOOS="$1"
+            GOARCH="$2"
+            STAGE="$(mktemp -d)"
+            (
+              cd yct-developer
+              CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
+                go build -trimpath -ldflags="$LDFLAGS" -o "${STAGE}/yct-developer" ./cmd/yct-developer
+            )
+            tar -czf "dist/yct-developer-${GOOS}-${GOARCH}.tar.gz" -C "${STAGE}" yct-developer
+            rm -rf "${STAGE}"
+          done
+
+          SKILL_STAGE="$(mktemp -d)"
+          mkdir -p "${SKILL_STAGE}/yct-developer/yct-developer"
+          mkdir -p "${SKILL_STAGE}/yct-developer/catalog"
+          cp SKILL.md README.md install.sh .dist-manifest.json "${SKILL_STAGE}/yct-developer/"
+          cp -R core assets schemas "${SKILL_STAGE}/yct-developer/"
+          cp catalog/cards-v2.snapshot.json catalog/p3-bindings.v1.json \
+             catalog/v2-*.yaml \
+             "${SKILL_STAGE}/yct-developer/catalog/"
+          cp yct-developer/README.md "${SKILL_STAGE}/yct-developer/yct-developer/"
+          tar -czf "dist/yct-developer-skill-${TAG}.tar.gz" -C "${SKILL_STAGE}" yct-developer
+          rm -rf "${SKILL_STAGE}"
+
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          ls -lh dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          NOTES_FILE="$(mktemp)"
+          {
+            echo "Automated release from \`yct-developer\` knowledge-governance upstream."
+            echo ""
+            echo "### Quick Install"
+            echo '```bash'
+            echo "curl -fsSL https://raw.githubusercontent.com/g-developer/yct-developer-dist/main/install.sh | bash -s -- --version ${TAG}"
+            echo '```'
+            echo ""
+            echo "### Sync Manifest"
+            echo '```json'
+            cat .dist-manifest.json
+            echo '```'
+          } > "$NOTES_FILE"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "yct-developer ${TAG}" --notes-file "$NOTES_FILE"
+          fi
