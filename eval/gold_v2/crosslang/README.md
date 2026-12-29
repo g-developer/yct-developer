@@ -15,7 +15,7 @@ env -u GOROOT GOCACHE=/tmp/yct-phase1b2-go-cache \
   go build -C yct-developer -o "$crosslang_tmp/yct-developer" ./cmd/yct-developer
 
 UV_CACHE_DIR=/tmp/yct-phase1b2-uv-cache PYTHONDONTWRITEBYTECODE=1 \
-  uv run --no-sync python -B scripts/v2_snapshot_compiler.py \
+  uv run --no-sync python -B scripts/v2/v2_snapshot_compiler.py \
   --root "$PWD" --generation-id v2-phase1b2-g1 \
   --playbooks catalog/v2-seeds/playbooks.json \
   --cards catalog/v2-seeds/cards.json \
