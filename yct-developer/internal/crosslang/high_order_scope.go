@@ -138,16 +138,13 @@ func (s HighOrderScope) CoverageGapsWithNonRuntimeDirs(files []WorkspaceSourceFi
 	out := make([]HighOrderGap, 0, len(relevant)+len(missing))
 	out = append(out, relevant...)
 	for _, dir := range missing {
-		out = append(out, HighOrderGap{dir, "requested package has no admitted source files"})
+		out = append(out, HighOrderGap{File: dir, Reason: "requested package has no admitted source files"})
 	}
 	return out
 }
 
 func formatOmittedDirGap(file string, count int) HighOrderGap {
-	return HighOrderGap{
-		file,
-		fmt.Sprintf("workspace admission limit (%d files / %d MiB): %d file(s) omitted in %s", workspaceFileLimit, workspaceByteLimit>>20, count, path.Dir(file)),
-	}
+	return HighOrderGap{File: file, Reason: fmt.Sprintf("workspace admission limit (%d files / %d MiB): %d file(s) omitted in %s", workspaceFileLimit, workspaceByteLimit>>20, count, path.Dir(file))}
 }
 
 func buildOmittedDirGaps(first []string, omitted map[string]int) []HighOrderGap {

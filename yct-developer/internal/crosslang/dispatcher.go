@@ -2,161 +2,14 @@ package crosslang
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang/adapters/java"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang/adapters/python"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang/adapters/ts"
 )
-
-func resolveWorkspaceRoot(root string) (string, error) {
-	abs, err := filepath.Abs(root)
-	if err != nil {
-		return "", err
-	}
-	return filepath.EvalSymlinks(abs)
-}
-
-func isWithinWorkspace(abs, target string) bool {
-	rel, err := filepath.Rel(abs, target)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-}
-
-func resolveDirSegmentCase(dir, part string) string {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return part
-	}
-	fallback := ""
-	for _, ent := range entries {
-		name := ent.Name()
-		if name == part {
-			return part
-		}
-		if fallback == "" && strings.EqualFold(name, part) {
-			fallback = name
-		}
-	}
-	if fallback != "" {
-		return fallback
-	}
-	return part
-}
-
-func canonicalDiskRelPath(abs, rel string) string {
-	slashRel := filepath.ToSlash(filepath.Clean(rel))
-	if slashRel == "" || slashRel == "." {
-		return slashRel
-	}
-	parts := strings.Split(slashRel, "/")
-	cur := abs
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if part == "" || part == "." {
-			continue
-		}
-		matched := resolveDirSegmentCase(cur, part)
-		out = append(out, matched)
-		cur = filepath.Join(cur, matched)
-	}
-	return strings.Join(out, "/")
-}
-
-func hasSymlinkSegment(abs, slashRel string) bool {
-	if slashRel == "" || slashRel == "." {
-		return false
-	}
-	cur := abs
-	for _, part := range strings.Split(slashRel, "/") {
-		if part == "" || part == "." {
-			continue
-		}
-		cur = filepath.Join(cur, part)
-		if info, err := os.Lstat(cur); err == nil && info.Mode()&os.ModeSymlink != 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// CanonicalWorkspaceRelPath normalizes on-disk directory/file casing within root without resolving symlinks.
-// Symlinks remain un-resolved so V3 mutation guards continue rejecting symlinks inside root.
-func CanonicalWorkspaceRelPath(root, name string) (string, error) {
-	if strings.TrimSpace(root) == "" || strings.TrimSpace(name) == "" {
-		return "", fmt.Errorf("workspace root and file are required")
-	}
-	abs, err := resolveWorkspaceRoot(root)
-	if err != nil {
-		return "", err
-	}
-	full := name
-	if !filepath.IsAbs(full) {
-		full = filepath.Join(abs, full)
-	}
-	rel, err := filepath.Rel(abs, full)
-	if err != nil || !isWithinWorkspace(abs, full) {
-		return "", fmt.Errorf("file escapes workspace: %q", name)
-	}
-	slashRel := filepath.ToSlash(filepath.Clean(rel))
-	if hasSymlinkSegment(abs, slashRel) {
-		return slashRel, nil
-	}
-	return canonicalDiskRelPath(abs, rel), nil
-}
-
-func resolveWorkspaceFile(abs, name string) (string, string, error) {
-	full := name
-	if !filepath.IsAbs(full) {
-		full = filepath.Join(abs, full)
-	}
-	if !isWithinWorkspace(abs, full) {
-		return "", "", fmt.Errorf("file escapes workspace: %q", name)
-	}
-	real, err := filepath.EvalSymlinks(full)
-	if err != nil {
-		return "", "", err
-	}
-	realRel, err := filepath.Rel(abs, real)
-	if err != nil || !isWithinWorkspace(abs, real) {
-		return "", "", fmt.Errorf("file symlink escapes workspace: %q", name)
-	}
-	canonRel := canonicalDiskRelPath(abs, realRel)
-	return filepath.Join(abs, filepath.FromSlash(canonRel)), canonRel, nil
-}
-
-// ReadWorkspaceFile resolves lexical and symlink boundaries before reading a regular file.
-func ReadWorkspaceFile(root, name string) (string, []byte, error) {
-	rel, real, err := ResolveWorkspaceFile(root, name)
-	if err != nil {
-		return "", nil, err
-	}
-	raw, err := os.ReadFile(real)
-	return rel, raw, err
-}
-
-// ResolveWorkspaceFile identifies the regular file without reading its content.
-func ResolveWorkspaceFile(root, name string) (string, string, error) {
-	if strings.TrimSpace(root) == "" || strings.TrimSpace(name) == "" {
-		return "", "", fmt.Errorf("workspace root and file are required")
-	}
-	abs, err := resolveWorkspaceRoot(root)
-	if err != nil {
-		return "", "", err
-	}
-	real, realRel, err := resolveWorkspaceFile(abs, name)
-	if err != nil {
-		return "", "", err
-	}
-	info, err := os.Stat(real)
-	if err != nil {
-		return "", "", err
-	}
-	if !info.Mode().IsRegular() {
-		return "", "", fmt.Errorf("file is not regular: %q", name)
-	}
-	return realRel, real, nil
-}
 
 // AnalyzeFile dispatches relPath to the appropriate multi-language or infrastructure thin adapter
 // and returns deterministically sorted HighLevelSignals.
@@ -257,9 +110,9 @@ var extObservers = map[string]extObserver{
 	},
 	".py": func(norm string, src []byte, opts observeFileOptions) ([]HighLevelSignal, archfacts.CoverageState) {
 		if opts.ctx != nil {
-			return analyzePythonFileWithArchitecture(norm, src, opts.architecture, opts.ctx), archfacts.Complete
+			return python.AnalyzePythonFileWithArchitecture(norm, src, opts.architecture, opts.ctx), archfacts.Complete
 		}
-		return analyzePythonFileWithArchitecture(norm, src, opts.architecture), archfacts.Complete
+		return python.AnalyzePythonFileWithArchitecture(norm, src, opts.architecture), archfacts.Complete
 	},
 	".ts":  observeTSFile,
 	".tsx": observeTSFile,
@@ -269,17 +122,17 @@ var extObservers = map[string]extObserver{
 	".cjs": observeTSFile,
 	".java": func(norm string, src []byte, opts observeFileOptions) ([]HighLevelSignal, archfacts.CoverageState) {
 		if opts.ctx != nil {
-			return analyzeJavaFileWithArchitecture(norm, src, opts.architecture, opts.ctx), archfacts.Complete
+			return java.AnalyzeJavaFileWithArchitecture(norm, src, opts.architecture, opts.ctx), archfacts.Complete
 		}
-		return analyzeJavaFileWithArchitecture(norm, src, opts.architecture), archfacts.Complete
+		return java.AnalyzeJavaFileWithArchitecture(norm, src, opts.architecture), archfacts.Complete
 	},
 }
 
 func observeTSFile(norm string, src []byte, opts observeFileOptions) ([]HighLevelSignal, archfacts.CoverageState) {
 	if opts.ctx != nil {
-		return analyzeTypeScriptFileWithArchitecture(norm, src, opts.architecture, opts.ctx), archfacts.Complete
+		return ts.AnalyzeTypeScriptFileWithArchitecture(norm, src, opts.architecture, opts.ctx), archfacts.Complete
 	}
-	return analyzeTypeScriptFileWithArchitecture(norm, src, opts.architecture), archfacts.Complete
+	return ts.AnalyzeTypeScriptFileWithArchitecture(norm, src, opts.architecture), archfacts.Complete
 }
 
 func observeFileWithOptions(relPath string, src []byte, opts observeFileOptions) ([]HighLevelSignal, archfacts.CoverageState) {

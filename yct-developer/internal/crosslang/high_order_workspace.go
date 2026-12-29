@@ -74,7 +74,7 @@ func (ws *workspaceWalkState) visitEntry(name string, entry fs.DirEntry, walkErr
 		if rel != "." && (entry == nil || entry.IsDir()) {
 			rel += "/"
 		}
-		ws.gaps = append(ws.gaps, HighOrderGap{rel, walkErr.Error()})
+		ws.gaps = append(ws.gaps, HighOrderGap{File: rel, Reason: walkErr.Error()})
 		return nil
 	}
 	if entry.IsDir() {
@@ -95,14 +95,14 @@ func (ws *workspaceWalkState) admitFileCandidate(rel string, entry fs.DirEntry) 
 	}
 	info, err := entry.Info()
 	if err != nil {
-		ws.gaps = append(ws.gaps, HighOrderGap{rel, err.Error()})
+		ws.gaps = append(ws.gaps, HighOrderGap{File: rel, Reason: err.Error()})
 		return nil
 	}
 	if !info.Mode().IsRegular() {
 		return nil
 	}
 	if info.Size() > 2<<20 {
-		ws.gaps = append(ws.gaps, HighOrderGap{rel, "file exceeds deep-audit default 2 MiB admission limit"})
+		ws.gaps = append(ws.gaps, HighOrderGap{File: rel, Reason: "file exceeds deep-audit default 2 MiB admission limit"})
 		return nil
 	}
 	p := ws.scope.priority(rel)
@@ -150,7 +150,7 @@ func (st *workspaceAdmitState) admitBucket(ctx context.Context, bucket []workspa
 		st.remainingBytes -= c.size
 		src, err := c.read(st.repo)
 		if err != nil {
-			st.gaps = append(st.gaps, HighOrderGap{c.rel, err.Error()})
+			st.gaps = append(st.gaps, HighOrderGap{File: c.rel, Reason: err.Error()})
 			continue
 		}
 		if st.classifier.ClassifyFile(c.rel, src).Classification != analyzer.FileClassFirstParty {
@@ -174,11 +174,11 @@ func (s HighOrderScope) CollectWorkspace(ctx context.Context, root string, class
 func (s HighOrderScope) CollectWorkspaceDetailed(ctx context.Context, root string, classifier *analyzer.RepoFileClassifier) ([]WorkspaceSourceFile, []HighOrderGap, map[string]bool) {
 	candidates, gaps, nonRuntimeDirs, err := s.walkWorkspaceCandidates(ctx, root, classifier)
 	if err != nil {
-		return nil, append(gaps, HighOrderGap{".", fmt.Sprintf("workspace discovery: %v", err)}), nonRuntimeDirs
+		return nil, append(gaps, HighOrderGap{File: ".", Reason: fmt.Sprintf("workspace discovery: %v", err)}), nonRuntimeDirs
 	}
 	repo, err := os.OpenRoot(root)
 	if err != nil {
-		return nil, append(gaps, HighOrderGap{".", err.Error()}), nonRuntimeDirs
+		return nil, append(gaps, HighOrderGap{File: ".", Reason: err.Error()}), nonRuntimeDirs
 	}
 	defer repo.Close()
 	st := &workspaceAdmitState{
@@ -192,7 +192,7 @@ func (s HighOrderScope) CollectWorkspaceDetailed(ctx context.Context, root strin
 	}
 	for _, bucket := range candidates {
 		if err := st.admitBucket(ctx, bucket); err != nil {
-			return st.files, append(st.gaps, HighOrderGap{".", err.Error()}), st.nonRuntimeDirs
+			return st.files, append(st.gaps, HighOrderGap{File: ".", Reason: err.Error()}), st.nonRuntimeDirs
 		}
 	}
 	st.gaps = append(st.gaps, buildOmittedDirGaps(st.first, st.omitted)...)

@@ -1,11 +1,11 @@
 {
-  "content_digest": "30fd9b6c73393f9c2014bc7dabacc008c78ff98823db7956b590740a6a33f189",
+  "content_digest": "3fbaee7375117a7986f0c5fbdac16a315ce83bbb1fcae9da480cf2f4caf75032",
   "dist_module": "github.com/g-developer/yct-developer/yct-developer/v2",
-  "file_count": 577,
+  "file_count": 594,
   "public_repo": "g-developer/yct-developer",
   "schema_version": 1,
   "snapshot_sha256": "7b2857ffed760808bc9a6111d32c62f703fb4a1b6d1bdf24ad9d9f848bb4344e",
-  "synced_at_utc": "2026-12-29T05:25:27Z",
-  "upstream_commit": "426eb0ed6f1a3d9867d3ad3a94b1f1d9491c5a2d",
+  "synced_at_utc": "2026-12-29T05:44:07Z",
+  "upstream_commit": "3237d89d758b3e0f9bbf961307fb5ca2df41d59e",
   "upstream_repo": "g-developer/yct-developer-dev"
 }

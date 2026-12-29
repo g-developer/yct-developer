@@ -45,12 +45,12 @@ func TestHighOrderPriorityFilesShareAdmissionBudget(t *testing.T) {
 func TestHighOrderDiscoveryErrorsIncludeAffectedAncestors(t *testing.T) {
 	scope := NewHighOrderScope(false, []string{"app/server/main.go"}, []string{"./lib/data/..."})
 	gaps := scope.CoverageGaps([]WorkspaceSourceFile{{RelPath: "lib/data/query.go"}}, []HighOrderGap{
-		{".", "root"},
-		{"app/", "changed file ancestor"},
-		{"lib/", "requested package ancestor"},
-		{"lib/data/sub/", "recursive child"},
-		{"lib/database/", "unrelated"},
-		{"apps/", "unrelated"},
+		{File: ".", Reason: "root"},
+		{File: "app/", Reason: "changed file ancestor"},
+		{File: "lib/", Reason: "requested package ancestor"},
+		{File: "lib/data/sub/", Reason: "recursive child"},
+		{File: "lib/database/", Reason: "unrelated"},
+		{File: "apps/", Reason: "unrelated"},
 	})
 	if len(gaps) != 4 || gaps[0].File != "." || gaps[1].File != "app/" || gaps[2].File != "lib/" || gaps[3].File != "lib/data/sub/" {
 		t.Fatalf("unexpected coverage gaps %v", gaps)

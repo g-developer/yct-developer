@@ -9,27 +9,16 @@ import (
 
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang/protocol"
 )
 
-const highOrderCoverageGap = "native-architecture-unavailable"
+const highOrderCoverageGap = protocol.HighOrderCoverageGap
 
 // HighOrderIssue is the shared, non-binding projection of a concrete detector emission.
-type HighOrderIssue struct {
-	ID       string `json:"id"`
-	File     string `json:"file"`
-	Line     int    `json:"line"`
-	EndLine  int    `json:"-"`
-	Lines    []int  `json:"-"`
-	Severity string `json:"severity,omitempty"`
-	Detail   string `json:"detail"`
-	Action   string `json:"action"`
-}
+type HighOrderIssue = protocol.HighOrderIssue
 
 // HighOrderGap records missing analysis, never a proven source defect.
-type HighOrderGap struct {
-	File   string `json:"file"`
-	Reason string `json:"reason"`
-}
+type HighOrderGap = protocol.HighOrderGap
 
 // ProjectHighOrderIssues selects existing detectors without changing canonical bindings.
 func ProjectHighOrderIssues(signals []HighLevelSignal) []HighOrderIssue {
@@ -240,20 +229,20 @@ func observeHighOrderFile(ctx context.Context, root, file string, src []byte, in
 	var hints []HighLevelSignal
 	gaps := []HighOrderGap{}
 	if err := ctx.Err(); err != nil {
-		return nil, archfacts.ExternalUnavailable, nil, []HighOrderGap{{file, err.Error()}}
+		return nil, archfacts.ExternalUnavailable, nil, []HighOrderGap{{File: file, Reason: err.Error()}}
 	}
 	raw, state := ObserveWorkspaceFileWithArchitectureEvidenceContext(ctx, root, file, src, nil, nil, func(hint HighLevelSignal) {
 		if hint.SignalID == highOrderCoverageGap {
-			gaps = append(gaps, HighOrderGap{hint.File, hint.Detail})
+			gaps = append(gaps, HighOrderGap{File: hint.File, Reason: hint.Detail})
 		} else {
 			hints = append(hints, hint)
 		}
 	}, indexes...)
 	if state == archfacts.SyntaxInvalid || state == archfacts.Truncated {
-		gaps = append(gaps, HighOrderGap{file, "local observation coverage: " + string(state)})
+		gaps = append(gaps, HighOrderGap{File: file, Reason: "local observation coverage: " + string(state)})
 	}
 	if err := ctx.Err(); err != nil {
-		gaps = append(gaps, HighOrderGap{file, err.Error()})
+		gaps = append(gaps, HighOrderGap{File: file, Reason: err.Error()})
 	}
 	combined := append(append([]HighLevelSignal(nil), raw...), hints...)
 	return raw, state, projectHighOrderIssues(combined, includePostOnly, includeMedium), gaps
@@ -308,7 +297,7 @@ func (s HighOrderScope) ObserveWorkspace(ctx context.Context, root string, files
 			signals, state := AnalyzeGoPackageLockOrderWithCoverage(groups[dir])
 			out = append(out, signals...)
 			if state != archfacts.Complete {
-				gaps = append(gaps, HighOrderGap{dir, "package lock-order coverage: " + string(state)})
+				gaps = append(gaps, HighOrderGap{File: dir, Reason: "package lock-order coverage: " + string(state)})
 			}
 		}
 	}
@@ -333,13 +322,7 @@ func (s HighOrderScope) ObserveWorkspace(ctx context.Context, root string, files
 
 // IsWorkspaceSourcePath is shared with deep-audit discovery, before language admission.
 func IsWorkspaceSourcePath(rel string) bool {
-	base := strings.ToLower(filepath.Base(rel))
-	switch strings.ToLower(filepath.Ext(base)) {
-	case ".go", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java", ".sql", ".conf", ".yaml", ".yml":
-		return true
-	}
-	return base == "dockerfile" || strings.HasPrefix(base, "dockerfile.") || strings.HasSuffix(base, ".dockerfile") ||
-		strings.Contains(base, "sysctl") || strings.Contains(base, "nginx") || strings.Contains(base, "docker-compose") || base == "compose.yml" || base == "compose.yaml"
+	return protocol.IsWorkspaceSourcePath(rel)
 }
 
 // CollectHighOrderWorkspace matches deep-audit's default first-party admission and limits.
