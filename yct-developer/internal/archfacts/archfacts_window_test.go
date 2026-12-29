@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"go/token"
 	"testing"
+
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts/arch"
 )
 
 func TestConcreteBranchEntrySkipsLeadingEmptyDeclsWithoutMutatingInput(t *testing.T) {
@@ -12,7 +14,7 @@ func TestConcreteBranchEntrySkipsLeadingEmptyDeclsWithoutMutatingInput(t *testin
 	ret := &ast.ReturnStmt{}
 	orig := []ast.Stmt{empty, decl, ret}
 
-	trimmed := concreteBranchEntry(orig)
+	trimmed := arch.ConcreteBranchEntry(orig)
 	if len(trimmed) != 1 || trimmed[0] != ret {
 		t.Fatalf("expected only trailing ReturnStmt, got %d stmts", len(trimmed))
 	}

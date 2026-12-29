@@ -9,119 +9,12 @@ import (
 	"strconv"
 
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts/arch"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts/model"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts/runtime"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 	"golang.org/x/tools/go/packages"
 )
-
-type Anchor struct {
-	File   string `json:"file"`
-	Line   int    `json:"line"`
-	Column int    `json:"column"`
-}
-
-type Call struct {
-	From      string  `json:"from"`
-	To        string  `json:"to,omitempty"`
-	Package   string  `json:"target_package,omitempty"`
-	Kind      string  `json:"kind"`
-	At        Anchor  `json:"at"`
-	Guard     *Anchor `json:"guard,omitempty"`
-	Interface string  `json:"interface,omitempty"`
-}
-
-type Binding struct {
-	Dispatch       Call   `json:"dispatch"`
-	Assembly       Call   `json:"assembly"`
-	Adapter        string `json:"adapter"`
-	Implementation Anchor `json:"implementation"`
-}
-
-type Function struct {
-	ID      string `json:"id"`
-	Package string `json:"package"`
-	At      Anchor `json:"at"`
-}
-
-type Import struct {
-	From string `json:"from"`
-	To   string `json:"to"`
-	At   Anchor `json:"at"`
-}
-
-// PackageArchFacts captures package-level declarations, imports, roles, and structural cohesion facts.
-type PackageArchFacts struct {
-	Functions               map[string]Function
-	Files                   []string
-	FilePackages            map[string]string
-	TypeCoverage            map[string]CoverageState
-	Signatures              map[string][]string
-	Imports                 []Import
-	Unknown                 []string
-	PackageRoles            []PackageRoleInference
-	Architecture            []ArchitectureFact
-	ReceiverCohesion        []ReceiverCohesion
-	PackageFunctionClusters []PackageFunctionCluster
-}
-
-// CallGraphFacts captures call edges, bindings, state transitions, and dispatch facts.
-type CallGraphFacts struct {
-	Calls                []Call
-	Bindings             []Binding
-	ConcreteUses         []ConcreteUse
-	Dispatch             []Dispatch
-	StateWrites          []StateWrite
-	Transitions          []Transition
-	BehavioralDispatches []BehavioralDispatch
-	EnumValues           map[string][]EnumCase
-}
-
-// InterfaceContractFacts captures interface contracts, DTO flows, protocols, and dependency facts.
-type InterfaceContractFacts struct {
-	Interfaces            []InterfaceUse
-	DTOFlows              []DTOFlow
-	Protocols             []Protocol
-	ConsumerCalls         []InterfaceConsumerCall
-	FieldInjections       []FieldInjection
-	ContractSubstitutions []ContractSubstitution
-	ConcreteTypeBranches  []ConcreteTypeBranch
-	ConcreteDependencies  []ConcreteDependencyFact
-}
-
-// ResourceLifecycleFacts captures runtime boundaries, pools, HTTP/SQL orderings, and resource close facts.
-type ResourceLifecycleFacts struct {
-	Boundaries         []BoundaryFact
-	PoolConfigs        []PoolConfigFact
-	HTTPTransports     []HTTPTransportFact
-	HTTPRequests       []HTTPRequestFact
-	SQLHTTPOrders      []SQLHTTPOrderFact
-	LoopFileCloses     []LoopFileCloseFact
-	FileCloseResults   []FileCloseResultFact
-	SubprocessContexts []SubprocessContextFact
-	GinContextFlows    []GinContextFlowFact
-}
-
-type Go struct {
-	PackageArchFacts
-	CallGraphFacts
-	InterfaceContractFacts
-	ResourceLifecycleFacts
-}
-
-type functionSource struct {
-	fn   *types.Func
-	decl *ast.FuncDecl
-	pkg  *packages.Package
-	at   Anchor
-}
-
-type callSource struct {
-	Call
-	expr   *ast.CallExpr
-	fn     *types.Func
-	param  int
-	guard  ast.Expr
-	source functionSource
-}
 
 func GoWorkspace(repo string, ws *analyzer.GoWorkspace, rt policy.RuntimeConfig) Go {
 	return goWorkspace(repo, ws, rt, false)
@@ -136,11 +29,11 @@ type workspaceScanCtx struct {
 	ws               *analyzer.GoWorkspace
 	classifier       *analyzer.RepoFileClassifier
 	selected         map[string]*packages.Package
-	functions        map[string]functionSource
+	functions        map[string]model.FunctionSource
 	typeDeclarations map[*types.TypeName]Anchor
-	semanticFiles    []goSourceFile
-	calls            []callSource
-	partialPoolCalls []callSource
+	semanticFiles    []model.GoSourceFile
+	calls            []model.CallSource
+	partialPoolCalls []model.CallSource
 	collectSemantic  bool
 }
 
@@ -168,7 +61,7 @@ func goWorkspace(repo string, ws *analyzer.GoWorkspace, rt policy.RuntimeConfig,
 		ws:               ws,
 		classifier:       analyzer.NewRepoFileClassifier(resolved, rt),
 		selected:         selected,
-		functions:        make(map[string]functionSource),
+		functions:        make(map[string]model.FunctionSource),
 		typeDeclarations: make(map[*types.TypeName]Anchor),
 		collectSemantic:  collectSemantic,
 	}
@@ -176,9 +69,10 @@ func goWorkspace(repo string, ws *analyzer.GoWorkspace, rt policy.RuntimeConfig,
 		scanWorkspacePackage(pkg, ctx, &facts)
 	}
 	recordResolvedCalls(ctx.calls, &facts)
-	facts.Bindings = bindings(ctx.calls, ctx.functions)
-	facts.ConcreteUses = concreteUses(resolved, ctx.calls, ctx.typeDeclarations, facts.Bindings)
-	writes := facts.collectStructures(resolved, ctx.calls, ctx.functions, ctx.typeDeclarations)
+	facts.Bindings = model.Bindings(ctx.calls, ctx.functions)
+	facts.ConcreteUses = arch.ConcreteUses(resolved, ctx.calls, ctx.typeDeclarations, facts.Bindings)
+	writes := facts.CollectStructures(resolved, ctx.calls, ctx.functions, ctx.typeDeclarations)
+	facts.DTOFlows = arch.DTOFacts(resolved, ctx.calls, ctx.functions)
 	if collectSemantic {
 		collectAllSemanticFacts(ctx, writes, &facts)
 	}
@@ -243,11 +137,11 @@ func scanWorkspaceSyntaxFile(pkg *packages.Package, file *ast.File, typed bool, 
 	facts.Files = append(facts.Files, filepath.ToSlash(rel))
 	facts.FilePackages[filepath.ToSlash(rel)] = pkg.PkgPath
 	if ctx.collectSemantic {
-		ctx.semanticFiles = append(ctx.semanticFiles, goSourceFile{pkg, file})
+		ctx.semanticFiles = append(ctx.semanticFiles, model.GoSourceFile{Pkg: pkg, File: file})
 	}
 	if !typed {
 		if ctx.collectSemantic {
-			ctx.partialPoolCalls = append(ctx.partialPoolCalls, partialPoolFileCalls(ctx.repo, pkg, file)...)
+			ctx.partialPoolCalls = append(ctx.partialPoolCalls, runtime.PartialPoolFileCalls(ctx.repo, pkg, file)...)
 		}
 		return
 	}
@@ -269,7 +163,7 @@ func recordFileImports(repo string, pkg *packages.Package, file *ast.File, selec
 			imported = selected[path]
 		}
 		if imported != nil {
-			facts.Imports = append(facts.Imports, Import{pkg.PkgPath, imported.PkgPath, anchor(repo, pkg.Fset, imp.Pos())})
+			facts.Imports = append(facts.Imports, Import{From: pkg.PkgPath, To: imported.PkgPath, At: model.AnchorAt(repo, pkg.Fset, imp.Pos())})
 		}
 	}
 }
@@ -287,14 +181,14 @@ func recordFileDecl(pkg *packages.Package, decl ast.Decl, ctx *workspaceScanCtx,
 		return
 	}
 	id := fn.FullName()
-	at := anchor(ctx.repo, pkg.Fset, fnDecl.Pos())
-	source := functionSource{fn, fnDecl, pkg, at}
+	at := model.AnchorAt(ctx.repo, pkg.Fset, fnDecl.Pos())
+	source := model.FunctionSource{Fn: fn, Decl: fnDecl, Pkg: pkg, At: at}
 	ctx.functions[id] = source
-	facts.Functions[id] = Function{id, pkg.PkgPath, at}
+	facts.Functions[id] = Function{ID: id, Package: pkg.PkgPath, At: at}
 	if fn.Exported() {
-		facts.Signatures[pkg.PkgPath] = append(facts.Signatures[pkg.PkgPath], id+" "+semanticSignature(fn.Signature()))
+		facts.Signatures[pkg.PkgPath] = append(facts.Signatures[pkg.PkgPath], id+" "+arch.SemanticSignature(fn.Signature()))
 	}
-	ctx.calls = append(ctx.calls, functionCalls(ctx.repo, source)...)
+	ctx.calls = append(ctx.calls, model.FunctionCalls(ctx.repo, source)...)
 }
 
 func recordTypeDeclGroup(pkg *packages.Package, group *ast.GenDecl, ctx *workspaceScanCtx, facts *Go) {
@@ -305,42 +199,42 @@ func recordTypeDeclGroup(pkg *packages.Package, group *ast.GenDecl, ctx *workspa
 		}
 		name := ts.Name
 		if obj, ok := pkg.TypesInfo.Defs[name].(*types.TypeName); ok {
-			ctx.typeDeclarations[obj] = anchor(ctx.repo, pkg.Fset, name.Pos())
+			ctx.typeDeclarations[obj] = model.AnchorAt(ctx.repo, pkg.Fset, name.Pos())
 			if obj.Exported() {
-				facts.Signatures[pkg.PkgPath] = append(facts.Signatures[pkg.PkgPath], exportedTypeFacts(obj)...)
+				facts.Signatures[pkg.PkgPath] = append(facts.Signatures[pkg.PkgPath], arch.ExportedTypeFacts(obj)...)
 			}
 		}
 	}
 }
 
-func recordResolvedCalls(calls []callSource, facts *Go) {
+func recordResolvedCalls(calls []model.CallSource, facts *Go) {
 	for i := range calls {
 		call := &calls[i]
 		if target, local := facts.TypeCoverage[call.Package]; local && target != Complete {
-			call.Call.Kind, call.Call.To, call.Call.Interface, call.fn, call.param = "unresolved", "", "", nil, -1
+			call.Call.Kind, call.Call.To, call.Call.Interface, call.Fn, call.Param = "unresolved", "", "", nil, -1
 		}
 		facts.Calls = append(facts.Calls, call.Call)
 	}
 }
 
-func collectAllSemanticFacts(ctx *workspaceScanCtx, writes map[string][]stateAssignment, facts *Go) {
+func collectAllSemanticFacts(ctx *workspaceScanCtx, writes map[string][]model.StateAssignment, facts *Go) {
 	repo := ctx.repo
-	facts.ConsumerCalls, facts.FieldInjections, facts.ContractSubstitutions = collectInterfaceConsumers(repo, ctx.calls, ctx.functions, facts.TypeCoverage)
-	facts.ConcreteDependencies = concreteDependencies(repo, ctx.semanticFiles, ctx.calls, ctx.functions, ctx.typeDeclarations, *facts)
-	facts.PackageRoles = packageRoles(repo, ctx.semanticFiles, ctx.calls, ctx.functions, ctx.typeDeclarations, *facts)
-	facts.ConcreteTypeBranches = concreteTypeBranches(repo, ctx.functions, ctx.typeDeclarations, writes, facts.PackageRoles)
-	dtoFlows(repo, ctx.calls, ctx.functions, facts)
-	transactionFacts(repo, ctx.calls, ctx.functions, ctx.typeDeclarations, facts)
-	facts.PoolConfigs = collectPoolConfigs(repo, ctx.calls, ctx.partialPoolCalls, ctx.functions)
-	var requestCalls []callSource
-	facts.HTTPTransports, facts.HTTPRequests, requestCalls = collectHTTPTransports(repo, ctx.ws.Packages, ctx.semanticFiles, ctx.calls)
-	facts.SQLHTTPOrders = collectSQLHTTPOrders(repo, ctx.ws.Packages, ctx.calls, requestCalls)
-	facts.LoopFileCloses, facts.FileCloseResults = collectLoopFileCloses(repo, ctx.ws.Packages, ctx.calls)
-	facts.SubprocessContexts = collectSubprocessContexts(repo, ctx.ws.Packages, ctx.calls)
-	facts.GinContextFlows = collectGinContextFlows(repo, ctx.semanticFiles, ctx.functions)
-	collectBehavioralDispatch(repo, ctx.calls, ctx.functions, ctx.typeDeclarations, facts)
-	collectResponsibilities(repo, ctx.calls, ctx.functions, ctx.typeDeclarations, facts)
-	collectArchitectureFacts(repo, ctx.calls, ctx.functions, facts)
+	facts.ConsumerCalls, facts.FieldInjections, facts.ContractSubstitutions = arch.CollectInterfaceConsumers(repo, ctx.calls, ctx.functions, facts.TypeCoverage)
+	facts.ConcreteDependencies = arch.ConcreteDependencies(repo, ctx.semanticFiles, ctx.calls, ctx.functions, ctx.typeDeclarations, *facts)
+	facts.PackageRoles = arch.PackageRoles(repo, ctx.semanticFiles, ctx.calls, ctx.functions, ctx.typeDeclarations, *facts)
+	facts.ConcreteTypeBranches = arch.ConcreteTypeBranches(repo, ctx.functions, ctx.typeDeclarations, writes, facts.PackageRoles)
+	arch.DTOFlows(repo, ctx.calls, ctx.functions, facts)
+	arch.TransactionFacts(repo, ctx.calls, ctx.functions, ctx.typeDeclarations, facts)
+	facts.PoolConfigs = runtime.CollectPoolConfigs(repo, ctx.calls, ctx.partialPoolCalls, ctx.functions)
+	var requestCalls []model.CallSource
+	facts.HTTPTransports, facts.HTTPRequests, requestCalls = runtime.CollectHTTPTransports(repo, ctx.ws.Packages, ctx.semanticFiles, ctx.calls)
+	facts.SQLHTTPOrders = runtime.CollectSQLHTTPOrders(repo, ctx.ws.Packages, ctx.calls, requestCalls)
+	facts.LoopFileCloses, facts.FileCloseResults = runtime.CollectLoopFileCloses(repo, ctx.ws.Packages, ctx.calls)
+	facts.SubprocessContexts = runtime.CollectSubprocessContexts(repo, ctx.ws.Packages, ctx.calls)
+	facts.GinContextFlows = runtime.CollectGinContextFlows(repo, ctx.semanticFiles, ctx.functions)
+	arch.CollectBehavioralDispatch(repo, ctx.calls, ctx.functions, ctx.typeDeclarations, facts)
+	arch.CollectResponsibilities(repo, ctx.calls, ctx.functions, ctx.typeDeclarations, facts)
+	arch.CollectArchitectureFacts(repo, ctx.calls, ctx.functions, facts)
 }
 
 func skipSourceDirectory(classifier *analyzer.RepoFileClassifier, rel string) bool {
@@ -350,72 +244,4 @@ func skipSourceDirectory(classifier *analyzer.RepoFileClassifier, rel string) bo
 		}
 	}
 	return false
-}
-
-func anchor(root string, fset *token.FileSet, pos token.Pos) Anchor {
-	p := fset.PositionFor(pos, false)
-	rel, err := filepath.Rel(root, p.Filename)
-	if err != nil || !filepath.IsLocal(rel) {
-		return Anchor{}
-	}
-	return Anchor{filepath.ToSlash(rel), p.Line, p.Column}
-}
-
-func functionCalls(root string, src functionSource) []callSource {
-	var calls []callSource
-	info := src.pkg.TypesInfo
-	signature := src.fn.Signature()
-	ast.PreorderStack(src.decl.Body, nil, func(node ast.Node, stack []ast.Node) bool {
-		if _, ok := node.(*ast.FuncLit); ok {
-			return false
-		}
-		expr, ok := node.(*ast.CallExpr)
-		if !ok || info.Types[expr.Fun].IsType() {
-			return true
-		}
-		if cs, ok := buildCallSource(root, src, info, signature, expr, stack); ok {
-			calls = append(calls, cs)
-		}
-		return true
-	})
-	return calls
-}
-
-func buildCallSource(root string, src functionSource, info *types.Info, signature *types.Signature, expr *ast.CallExpr, stack []ast.Node) (callSource, bool) {
-	callee := calledFunction(info, expr.Fun)
-	call := Call{From: src.fn.FullName(), At: anchor(root, src.pkg.Fset, expr.Pos()), Kind: "unresolved"}
-	param := -1
-	if callee != nil && callee.Pkg() != nil {
-		call.Kind, call.To, call.Package = "direct", callee.Origin().FullName(), callee.Pkg().Path()
-		call.Interface, param = interfaceDispatchParam(src, info, signature, expr)
-		if call.Interface != "" {
-			call.Kind = "interface"
-		}
-		call.Kind = classifySpecialCallKind(callee, call.Package, call.Kind)
-	} else if isBuiltinCall(info, expr.Fun) {
-		return callSource{}, false
-	}
-	guard, guardAt := enclosingCallGuard(root, src, stack)
-	call.Guard = guardAt
-	return callSource{call, expr, callee, param, guard, src}, true
-}
-
-func interfaceDispatchParam(src functionSource, info *types.Info, signature *types.Signature, expr *ast.CallExpr) (string, int) {
-	selector, ok := ast.Unparen(expr.Fun).(*ast.SelectorExpr)
-	if !ok {
-		return "", -1
-	}
-	selection := info.Selections[selector]
-	if selection == nil || !types.IsInterface(selection.Recv()) {
-		return "", -1
-	}
-	iface := typeID(selection.Recv())
-	if id, ok := ast.Unparen(selector.X).(*ast.Ident); ok && selection.Kind() == types.MethodVal {
-		for i := 0; i < signature.Params().Len(); i++ {
-			if info.Uses[id] == signature.Params().At(i) && stableVariable(src, signature.Params().At(i)) {
-				return iface, i
-			}
-		}
-	}
-	return iface, -1
 }
