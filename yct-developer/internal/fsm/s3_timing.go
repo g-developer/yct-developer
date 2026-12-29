@@ -11,7 +11,7 @@ import (
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
 )
 
-// 为争锁后的收尾和 CLI 计时之外的开销预留 100 ms。
+// 为争锁后的收尾和 CLI 计时之外的开销预留空间，并覆盖 macOS/GOMAXPROCS 限流下 scoped Go 包加载耗时。
 const (
 	s3LockAdmission    = 150 * time.Millisecond
 	s3TopologyPrepare  = 350 * time.Millisecond

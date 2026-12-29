@@ -1,6 +1,7 @@
 package stages
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -278,18 +279,39 @@ func verifyPromisedGoDesignPatterns(rep *GateReport, pol policy.Policy, root str
 	}
 }
 
+// scopeWorkspaceForPlanDrift narrows multi-round `--base` diffs to edits introduced after
+// plan.HeadCommit when base -> plan.HeadCommit -> current HEAD form a forward lineage.
+func scopeWorkspaceForPlanDrift(ctx context.Context, root string, plan PlanInput, cw analyzer.ChangedWorkspace) analyzer.ChangedWorkspace {
+	if !cw.IsGitRepo || cw.BaseCommit == "" || plan.HeadCommit == "" || cw.HeadCommit == "" || cw.BaseCommit == plan.HeadCommit {
+		return cw
+	}
+	if !analyzer.IsGitAncestor(ctx, root, cw.BaseCommit, plan.HeadCommit) || !analyzer.IsGitAncestor(ctx, root, plan.HeadCommit, cw.HeadCommit) {
+		return cw
+	}
+	delta := analyzer.CollectChangedWorkspace(ctx, root, plan.HeadCommit)
+	if delta.GitError != "" {
+		return cw
+	}
+	return delta
+}
+
 func checkPlanDrift(rep *GateReport, pol policy.Policy, root string, plan PlanInput, cw analyzer.ChangedWorkspace) {
+	checkPlanDriftWithContext(context.Background(), rep, pol, root, plan, cw)
+}
+
+func checkPlanDriftWithContext(ctx context.Context, rep *GateReport, pol policy.Policy, root string, plan PlanInput, cw analyzer.ChangedWorkspace) {
 	checkPlanBranchAndDigest(rep, pol, plan, cw)
-	declared := checkPlanFileScope(rep, pol, root, plan, cw)
-	if len(cw.ChangedFiles) == 0 {
+	planCW := scopeWorkspaceForPlanDrift(ctx, root, plan, cw)
+	declared := checkPlanFileScope(rep, pol, root, plan, planCW)
+	if len(planCW.ChangedFiles) == 0 {
 		return
 	}
 	if len(plan.ReuseSymbols) == 0 && len(plan.TargetSymbols) == 0 && strings.TrimSpace(plan.DesignPattern) == "" && len(plan.RuleResolutions) == 0 {
 		return
 	}
-	syms := collectChangedPlanSymbols(pol, root, plan, cw, declared)
+	syms := collectChangedPlanSymbols(pol, root, plan, planCW, declared)
 	verifyPlanReuseAndResolutions(rep, pol, plan, syms)
-	verifyPromisedGoDesignPatterns(rep, pol, root, plan, cw, syms)
+	verifyPromisedGoDesignPatterns(rep, pol, root, plan, planCW, syms)
 }
 
 func dirHasGoTestFile(absDir string) bool {

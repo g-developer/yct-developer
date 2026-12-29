@@ -173,7 +173,7 @@ func (r *postFlightRunner) checkPlanConformance() {
 	}
 	if r.scope.hasPlan {
 		r.env.rep.PlanID = r.scope.plan.ID
-		checkPlanDrift(r.env.rep, r.env.pol, r.env.absRoot, r.scope.plan, r.scope.cw)
+		checkPlanDriftWithContext(r.env.ctx, r.env.rep, r.env.pol, r.env.absRoot, r.scope.plan, r.scope.cw)
 		return
 	}
 	if r.env.pol.EffectiveStrict(r.env.opts.Strict) && !r.env.opts.AuditAll {

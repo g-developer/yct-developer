@@ -80,6 +80,19 @@ func RepoIdentity(ctx context.Context, root string) (isGit bool, branch, headSHA
 	return true, branch, headSHA
 }
 
+// IsGitAncestor reports whether ancestor is an ancestor commit of (or equal to) descendant.
+func IsGitAncestor(ctx context.Context, root, ancestor, descendant string) bool {
+	if strings.TrimSpace(ancestor) == "" || strings.TrimSpace(descendant) == "" {
+		return false
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		absRoot = root
+	}
+	_, err = runGit(ctx, absRoot, "merge-base", "--is-ancestor", ancestor, descendant)
+	return err == nil
+}
+
 // CollectDiffChangedLines returns changed new-file line ranges per repo-relative path for diff scoping.
 // Line 0 acts as a whole-file sentinel when a tracked source file is marked `-diff` (binary in git diff).
 func CollectDiffChangedLines(ctx context.Context, root, baseRef string) map[string]map[int]bool {
