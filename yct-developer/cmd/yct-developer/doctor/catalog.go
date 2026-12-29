@@ -1,4 +1,4 @@
-package main
+package doctor
 
 import (
 	"bytes"
@@ -18,27 +18,27 @@ import (
 )
 
 // 安装结构不能证明代码可信。普通诊断和预览只解析路径，不启动来源中的代码。
-func inspectCatalog(source string) doctorCheck {
+func inspectCatalog(source string) Check {
 	root, err := hooks.CheckedSkillSource(source)
 	if err != nil {
 		status := "blocked"
 		if source == "" {
 			status = "missing"
 		}
-		return doctorCheck{Status: status, Path: source, Detail: err.Error()}
+		return Check{Status: status, Path: source, Detail: err.Error()}
 	}
 	script := filepath.Join(root, "scripts", "runtime_task_checklist.py")
 	real, err := filepath.EvalSymlinks(script)
 	if err != nil || real != script {
-		return doctorCheck{Status: "blocked", Path: script, Detail: "runtime checklist missing or redirected outside its expected path"}
+		return Check{Status: "blocked", Path: script, Detail: "runtime checklist missing or redirected outside its expected path"}
 	}
 	if info, err := os.Stat(script); err != nil || !info.Mode().IsRegular() {
-		return doctorCheck{Status: "blocked", Path: script, Detail: "expected a regular checklist script"}
+		return Check{Status: "blocked", Path: script, Detail: "expected a regular checklist script"}
 	}
 	if runtime.GOOS == "windows" {
-		return doctorCheck{Status: "unsupported", Path: script, Detail: "catalog locking requires POSIX fcntl"}
+		return Check{Status: "unsupported", Path: script, Detail: "catalog locking requires POSIX fcntl"}
 	}
-	return doctorCheck{Status: "unverified", Path: script, Detail: "structure only; use --check-python-catalog with a trusted --skill-source to run the checklist"}
+	return Check{Status: "unverified", Path: script, Detail: "structure only; use --check-python-catalog with a trusted --skill-source to run the checklist"}
 }
 
 // 仅运行用户明确选择的来源。使用 uv 的隔离解释器，避免加载项目 .venv、site 和 PYTHONPATH。
@@ -51,16 +51,17 @@ sys.path.insert(0, os.path.dirname(sys.argv[0]))
 runpy.run_path(sys.argv[0], run_name="__main__")
 `
 
-func doctorPythonCatalog(ctx context.Context, skillSource, expectedScript string) doctorCheck {
+// PythonCatalog verifies a trusted skill source's runtime checklist via isolated uv Python.
+func PythonCatalog(ctx context.Context, skillSource, expectedScript string) Check {
 	if strings.TrimSpace(skillSource) == "" {
-		return doctorCheck{Status: "blocked", Detail: "--check-python-catalog requires a trusted --skill-source"}
+		return Check{Status: "blocked", Detail: "--check-python-catalog requires a trusted --skill-source"}
 	}
 	check := inspectCatalog(skillSource)
 	if check.Status != "unverified" {
 		return check
 	}
 	if expectedScript != "" && check.Path != expectedScript {
-		return doctorCheck{Status: "blocked", Path: expectedScript, Detail: "skill source changed after catalog verification"}
+		return Check{Status: "blocked", Path: expectedScript, Detail: "skill source changed after catalog verification"}
 	}
 	root := filepath.Dir(filepath.Dir(check.Path))
 	launcher, failStatus, failDetail := resolveCatalogLauncher(root)
@@ -108,7 +109,7 @@ func buildCatalogCommandEnv(root string) []string {
 	return env
 }
 
-func evaluateCatalogOutput(check doctorCheck, out doctorResult, err error) doctorCheck {
+func evaluateCatalogOutput(check Check, out doctorResult, err error) Check {
 	header, payload, ok := bytes.Cut(out.stdout, []byte("\n"))
 	started, blocked := parseCatalogPythonVersion(&check, header, ok, err)
 	if blocked {
@@ -137,7 +138,7 @@ func evaluateCatalogOutput(check doctorCheck, out doctorResult, err error) docto
 	return check
 }
 
-func parseCatalogPythonVersion(check *doctorCheck, header []byte, ok bool, runErr error) (started, blocked bool) {
+func parseCatalogPythonVersion(check *Check, header []byte, ok bool, runErr error) (started, blocked bool) {
 	var identity []string
 	started = ok && json.Unmarshal(header, &identity) == nil && len(identity) == 2 && filepath.IsAbs(identity[0])
 	if !started {
@@ -212,20 +213,21 @@ func validateCatalogTopics(result catalogChecklistResult) error {
 	return nil
 }
 
-func doctorCatalogs(ctx context.Context, source string, execute bool, hosts map[string]hooks.HostReadiness) (doctorCheck, map[string]doctorCheck) {
-	var selected doctorCheck
+// Catalogs inspects and optionally executes the Python catalog probe across detected hosts.
+func Catalogs(ctx context.Context, source string, execute bool, hosts map[string]hooks.HostReadiness) (Check, map[string]Check) {
+	var selected Check
 	if execute {
-		selected = doctorPythonCatalog(ctx, source, "")
+		selected = PythonCatalog(ctx, source, "")
 	} else if source != "" {
 		selected = inspectCatalog(source)
 	}
 	return bindDoctorCatalogs(selected, hosts)
 }
 
-func bindDoctorCatalogs(selected doctorCheck, hosts map[string]hooks.HostReadiness) (doctorCheck, map[string]doctorCheck) {
+func bindDoctorCatalogs(selected Check, hosts map[string]hooks.HostReadiness) (Check, map[string]Check) {
 	auto := selected.Status == ""
-	byHost := make(map[string]doctorCheck, 5)
-	byRoot := map[string]doctorCheck{}
+	byHost := make(map[string]Check, 5)
+	byRoot := map[string]Check{}
 	if filepath.Base(selected.Path) == "runtime_task_checklist.py" {
 		byRoot[filepath.Dir(filepath.Dir(selected.Path))] = selected
 	}
@@ -246,13 +248,13 @@ func bindDoctorCatalogs(selected doctorCheck, hosts map[string]hooks.HostReadine
 	return selected, byHost
 }
 
-func resolveHostCatalogCheck(h hooks.HostReadiness, byRoot map[string]doctorCheck) doctorCheck {
+func resolveHostCatalogCheck(h hooks.HostReadiness, byRoot map[string]Check) Check {
 	if h.SkillStatus == "needed" {
-		return doctorCheck{Status: "missing", Path: h.SkillPath, Detail: "host skill not installed"}
+		return Check{Status: "missing", Path: h.SkillPath, Detail: "host skill not installed"}
 	}
 	root, err := hooks.CheckedSkillSource(h.SkillPath)
 	if err != nil {
-		return doctorCheck{Status: "blocked", Path: h.SkillPath, Detail: err.Error()}
+		return Check{Status: "blocked", Path: h.SkillPath, Detail: err.Error()}
 	}
 	if _, ok := byRoot[root]; !ok {
 		byRoot[root] = inspectCatalog(root)

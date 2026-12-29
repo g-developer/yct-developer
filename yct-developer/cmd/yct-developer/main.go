@@ -11,6 +11,7 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/g-developer/yct-developer/yct-developer/v2/cmd/yct-developer/doctor"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/fsm"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 	"gopkg.in/yaml.v3"
@@ -46,7 +47,7 @@ func main() {
 		"post":                           cmdPost,
 		"review":                         cmdReview,
 		"cr":                             cmdReview,
-		"doctor":                         cmdDoctor,
+		"doctor":                         func(c context.Context, a []string) int { return doctor.Run(c, a, version, buildRevision()) },
 		"event":                          cmdEvent,
 		"install-hooks":                  cmdInstallHooks,
 		"obligations":                    cmdObligations,

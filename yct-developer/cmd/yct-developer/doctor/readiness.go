@@ -1,4 +1,4 @@
-package main
+package doctor
 
 import (
 	"context"
@@ -19,7 +19,8 @@ import (
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/yctca"
 )
 
-type doctorCheck struct {
+// Check represents the readiness status of a single doctor probe target.
+type Check struct {
 	Status        string   `json:"status"`
 	Path          string   `json:"path,omitempty"`
 	Version       string   `json:"version,omitempty"`
@@ -84,7 +85,8 @@ func runDoctorCommand(ctx context.Context, root string, timeout time.Duration, a
 	return doctorResult{stdout.data, strings.TrimSpace(strings.ToValidUTF8(string(stderr.data), "")), stdout.exceeded || stderr.exceeded}, err
 }
 
-func doctorCommand(ctx context.Context, root string, timeout time.Duration, argv []string) (string, error) {
+// Command executes a bounded external command for doctor probing.
+func Command(ctx context.Context, root string, timeout time.Duration, argv []string) (string, error) {
 	env := append(os.Environ(), "GOTOOLCHAIN=local", "GOTELEMETRY=off", "HOMEBREW_NO_AUTO_UPDATE=1")
 	out, err := runDoctorCommand(ctx, root, timeout, argv, env, 32768)
 	return strings.TrimSpace(string(out.stdout) + "\n" + out.stderr), err
@@ -93,7 +95,7 @@ func doctorCommand(ctx context.Context, root string, timeout time.Duration, argv
 type toolProbeSpec struct {
 	fallbackPath func() string
 	versionArgs  []string
-	verifyProbe  func(ctx context.Context, root, path, versionOut string, r *doctorCheck)
+	verifyProbe  func(ctx context.Context, root, path, versionOut string, r *Check)
 }
 
 var toolProbeSpecs = map[string]toolProbeSpec{
@@ -113,8 +115,8 @@ var toolProbeSpecs = map[string]toolProbeSpec{
 	},
 }
 
-func verifyGoCompilerProbe(ctx context.Context, root, path, out string, r *doctorCheck) {
-	compiler, compileErr := doctorCommand(ctx, root, 2*time.Second, []string{path, "tool", "compile", "-V"})
+func verifyGoCompilerProbe(ctx context.Context, root, path, out string, r *Check) {
+	compiler, compileErr := Command(ctx, root, 2*time.Second, []string{path, "tool", "compile", "-V"})
 	r.Detail = fmt.Sprintf("driver: %s; compiler: %s", out, compiler)
 	if compileErr != nil {
 		r.Status = "unusable"
@@ -133,8 +135,8 @@ func verifyGoCompilerProbe(ctx context.Context, root, path, out string, r *docto
 	}
 }
 
-func doctorTool(ctx context.Context, root, name string) doctorCheck {
-	r := doctorCheck{Status: "missing"}
+func doctorTool(ctx context.Context, root, name string) Check {
+	r := Check{Status: "missing"}
 	spec := toolProbeSpecs[name]
 	path, err := exec.LookPath(name)
 	if err != nil && spec.fallbackPath != nil {
@@ -150,7 +152,7 @@ func doctorTool(ctx context.Context, root, name string) doctorCheck {
 	if len(args) == 0 {
 		args = []string{"--version"}
 	}
-	out, err := doctorCommand(ctx, root, 2*time.Second, append([]string{path}, args...))
+	out, err := Command(ctx, root, 2*time.Second, append([]string{path}, args...))
 	r.Version = out
 	r.Status = "ready"
 	if err != nil {
@@ -166,8 +168,8 @@ func doctorTool(ctx context.Context, root, name string) doctorCheck {
 
 var matrixToolNames = []string{"go", "git", "python3", "staticcheck", "golangci-lint", "ruff", "hadolint", "yct-ca", "codegraph"}
 
-func doctorMatrix(ctx context.Context, root string) map[string]doctorCheck {
-	m := make(map[string]doctorCheck, len(matrixToolNames)+3)
+func doctorMatrix(ctx context.Context, root string) map[string]Check {
+	m := make(map[string]Check, len(matrixToolNames)+3)
 	for _, name := range matrixToolNames {
 		m[name] = doctorTool(ctx, root, name)
 	}
@@ -176,9 +178,9 @@ func doctorMatrix(ctx context.Context, root string) map[string]doctorCheck {
 	return m
 }
 
-func populateMatrixRuntimes(ctx context.Context, m map[string]doctorCheck) {
+func populateMatrixRuntimes(ctx context.Context, m map[string]Check) {
 	n := crosslang.ResolveNode(ctx)
-	nodeCheck := doctorCheck{Status: "ready", Path: n.Path, Version: n.Version, Detail: n.Detail}
+	nodeCheck := Check{Status: "ready", Path: n.Path, Version: n.Version, Detail: n.Detail}
 	if n.Path == "" {
 		nodeCheck.Status = "unusable"
 	}
@@ -189,11 +191,11 @@ func populateMatrixRuntimes(ctx context.Context, m map[string]doctorCheck) {
 	if j.Path == "" {
 		jdkStatus = "unusable"
 	}
-	m["java"] = doctorCheck{Status: jdkStatus, Path: j.Path, Version: j.Version, Detail: j.Detail}
-	m["javac"] = doctorCheck{Status: jdkStatus, Path: j.Compiler, Version: j.Version, Detail: j.Detail}
+	m["java"] = Check{Status: jdkStatus, Path: j.Path, Version: j.Version, Detail: j.Detail}
+	m["javac"] = Check{Status: jdkStatus, Path: j.Compiler, Version: j.Version, Detail: j.Detail}
 }
 
-func annotateMatrixShadowing(m map[string]doctorCheck) {
+func annotateMatrixShadowing(m map[string]Check) {
 	for _, name := range []string{"node", "java", "javac", "yct-ca"} {
 		v := m[name]
 		if p, e := exec.LookPath(name); e == nil && v.Path != "" && p != v.Path {
@@ -233,8 +235,8 @@ func collectShadowedPaths(name, selectedPath string, pathDirs []string) []string
 	return shadowed
 }
 
-func doctorSnapshot(path string) doctorCheck {
-	r := doctorCheck{Path: path, Status: "missing"}
+func doctorSnapshot(path string) Check {
+	r := Check{Path: path, Status: "missing"}
 	info, err := os.Stat(path)
 	if os.IsNotExist(err) {
 		r.Detail = "stable snapshot missing"
@@ -294,7 +296,7 @@ func doctorService(ctx context.Context, url string) string {
 
 const doctorNoIndex = "absent(no applicable .codegraph or .serena index/config; scan skipped)"
 
-func doctorWarnings(root string, coverage *yctca.CoverageSummary, matrix map[string]doctorCheck, hosts map[string]hooks.HostReadiness, pyCat doctorCheck) []string {
+func doctorWarnings(root string, coverage *yctca.CoverageSummary, matrix map[string]Check, hosts map[string]hooks.HostReadiness, pyCat Check) []string {
 	var warns []string
 	if pyCat.Status != "ready" {
 		warns = append(warns, fmt.Sprintf("python_catalog=%s: %s", pyCat.Status, pyCat.Detail))

@@ -1,4 +1,4 @@
-package main
+package doctor
 
 import (
 	"context"
@@ -36,7 +36,8 @@ func resolveDoctorCatalogRoot(absRoot, skillSource string, hosts map[string]hook
 	return ""
 }
 
-func doctorInspectAndCheckParity(ctx context.Context, pol policy.Policy, catalogRoot string) retrieval.SchemaCheckReport {
+// InspectAndCheckParity inspects the Qdrant schema and checks catalog parity.
+func InspectAndCheckParity(ctx context.Context, pol policy.Policy, catalogRoot string) retrieval.SchemaCheckReport {
 	rep := retrieval.InspectQdrantSchemaWithMeta(ctx, pol.Retrieval.QdrantURL, pol.Retrieval.Collection, pol.Retrieval.MetaCollection)
 	retrieval.CheckQdrantCatalogParity(&rep, catalogRoot)
 	return rep

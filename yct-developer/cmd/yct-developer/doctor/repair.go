@@ -1,4 +1,4 @@
-package main
+package doctor
 
 import (
 	"context"
@@ -13,7 +13,8 @@ import (
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/hooks"
 )
 
-type doctorAction struct {
+// Action describes a single planned or executed doctor repair step.
+type Action struct {
 	Kind        string                   `json:"kind"`
 	Target      string                   `json:"target"`
 	Status      string                   `json:"status"`
@@ -27,7 +28,7 @@ type doctorAction struct {
 }
 
 // 仅撤销本次新建且身份、链接内容均未变化的项目链接。
-func (a *doctorAction) undoSkillLink(root string) error {
+func (a *Action) undoSkillLink(root string) error {
 	project, err := os.OpenRoot(root)
 	if err != nil {
 		return err
@@ -57,7 +58,7 @@ func (a *doctorAction) undoSkillLink(root string) error {
 	return project.Remove(name)
 }
 
-func (a *doctorAction) failSkillReadback(root, detail string) {
+func (a *Action) failSkillReadback(root, detail string) {
 	a.Status = "failed"
 	a.Detail = detail
 	if err := a.undoSkillLink(root); err != nil {
@@ -159,8 +160,8 @@ func firstRefusedDetail(results []hooks.HostActionResult) (string, bool) {
 	return "", false
 }
 
-var skillActionStatusHandlers = map[string]func(root, checkedSkill, skillSource string, skillErr error, catalog doctorCheck, previewCatalog bool, a *doctorAction){
-	"needed": func(root, checkedSkill, skillSource string, skillErr error, catalog doctorCheck, previewCatalog bool, a *doctorAction) {
+var skillActionStatusHandlers = map[string]func(root, checkedSkill, skillSource string, skillErr error, catalog Check, previewCatalog bool, a *Action){
+	"needed": func(root, checkedSkill, skillSource string, skillErr error, catalog Check, previewCatalog bool, a *Action) {
 		verified := catalog.Status == "ready" || previewCatalog && catalog.Status == "unverified"
 		if skillErr != nil {
 			a.Status = "manual"
@@ -178,13 +179,13 @@ var skillActionStatusHandlers = map[string]func(root, checkedSkill, skillSource 
 			a.Detail = "requires a successful local catalog check before linking"
 		}
 	},
-	"blocked": func(_, _, _ string, _ error, _ doctorCheck, _ bool, a *doctorAction) {
+	"blocked": func(_, _, _ string, _ error, _ Check, _ bool, a *Action) {
 		a.Detail = "occupied or invalid skill path; preserve it and merge manually"
 	},
 }
 
-func planHooksRepairAction(ctx context.Context, root, stable, host string, h hooks.HostReadiness, snapshot, catalogSnapshotRepair string) doctorAction {
-	a := doctorAction{Kind: "hooks", Target: host, Status: h.Status, Detail: h.Detail}
+func planHooksRepairAction(ctx context.Context, root, stable, host string, h hooks.HostReadiness, snapshot, catalogSnapshotRepair string) Action {
+	a := Action{Kind: "hooks", Target: host, Status: h.Status, Detail: h.Detail}
 	if h.Status != "needed" {
 		return a
 	}
@@ -206,7 +207,7 @@ func planHooksRepairAction(ctx context.Context, root, stable, host string, h hoo
 	return a
 }
 
-func previewHooksDryRun(ctx context.Context, root, stable, host string, a *doctorAction) {
+func previewHooksDryRun(ctx context.Context, root, stable, host string, a *Action) {
 	opts := hooks.Options{
 		RepoRoot:     root,
 		Scope:        "project",
@@ -235,17 +236,17 @@ type doctorRepairPlanInput struct {
 	stable         string
 	source         string
 	skillSource    string
-	matrix         map[string]doctorCheck
-	snapshot       doctorCheck
+	matrix         map[string]Check
+	snapshot       Check
 	hosts          map[string]hooks.HostReadiness
-	catalog        doctorCheck
+	catalog        Check
 	previewCatalog bool
 }
 
 var repairToolOrder = []string{"go", "git", "python3", "node", "java", "staticcheck", "golangci-lint", "ruff", "hadolint", "yct-ca", "codegraph"}
 
-func doctorRepairPlan(ctx context.Context, in doctorRepairPlanInput) []doctorAction {
-	plan := make([]doctorAction, 0, len(repairToolOrder)+1+len(in.hosts)*3)
+func doctorRepairPlan(ctx context.Context, in doctorRepairPlanInput) []Action {
+	plan := make([]Action, 0, len(repairToolOrder)+1+len(in.hosts)*3)
 	checkedSkill, skillErr := hooks.CheckedSkillSource(in.skillSource)
 	for _, name := range repairToolOrder {
 		plan = append(plan, planToolRepairAction(name, in.matrix[name]))
@@ -255,8 +256,8 @@ func doctorRepairPlan(ctx context.Context, in doctorRepairPlanInput) []doctorAct
 	return appendHostRepairActions(ctx, in, checkedSkill, skillErr, snapAction.Status, plan)
 }
 
-func planToolRepairAction(name string, v doctorCheck) doctorAction {
-	a := doctorAction{Kind: "tool", Target: name, Status: "ready"}
+func planToolRepairAction(name string, v Check) Action {
+	a := Action{Kind: "tool", Target: name, Status: "ready"}
 	if name == "go" && v.Status == "compiler_mismatch" {
 		a.Status = "manual"
 		a.Detail = v.Detail + "; set GOROOT to the installed Go bundle matching the selected driver and put that bundle's bin directory first in PATH, or unset a stale GOROOT so the driver selects its own bundle; do not reinstall Go to repair this environment conflict"
@@ -272,8 +273,8 @@ func planToolRepairAction(name string, v doctorCheck) doctorAction {
 	return a
 }
 
-func planSnapshotRepairAction(stable, source, checkedSkill string, skillErr error, snapshot doctorCheck) doctorAction {
-	a := doctorAction{Kind: "snapshot", Target: stable, Status: "ready", Detail: "valid stable snapshot preserved"}
+func planSnapshotRepairAction(stable, source, checkedSkill string, skillErr error, snapshot Check) Action {
+	a := Action{Kind: "snapshot", Target: stable, Status: "ready", Detail: "valid stable snapshot preserved"}
 	if snapshot.Status == "ready" {
 		return a
 	}
@@ -306,7 +307,7 @@ func planSnapshotRepairAction(stable, source, checkedSkill string, skillErr erro
 	return a
 }
 
-func appendHostRepairActions(ctx context.Context, in doctorRepairPlanInput, checkedSkill string, skillErr error, snapshotRepairStatus string, plan []doctorAction) []doctorAction {
+func appendHostRepairActions(ctx context.Context, in doctorRepairPlanInput, checkedSkill string, skillErr error, snapshotRepairStatus string, plan []Action) []Action {
 	for _, host := range []string{"codex", "claude", "agy", "trae", "trae-cn", "git"} {
 		h := in.hosts[host]
 		if h.Status == "not_installed" {
@@ -316,14 +317,14 @@ func appendHostRepairActions(ctx context.Context, in doctorRepairPlanInput, chec
 			continue
 		}
 		if h.SkillPath != "" {
-			a := doctorAction{Kind: "skill", Host: host, Target: h.SkillPath, Status: h.SkillStatus, Source: checkedSkill}
+			a := Action{Kind: "skill", Host: host, Target: h.SkillPath, Status: h.SkillStatus, Source: checkedSkill}
 			if handler, ok := skillActionStatusHandlers[h.SkillStatus]; ok {
 				handler(in.root, checkedSkill, in.skillSource, skillErr, in.catalog, in.previewCatalog, &a)
 			}
 			plan = append(plan, a)
 		}
 		if h.Trust == "manual_required" || h.Trust == "manual_unverified" {
-			plan = append(plan, doctorAction{Kind: "trust", Target: host, Status: "manual", Detail: h.Detail})
+			plan = append(plan, Action{Kind: "trust", Target: host, Status: "manual", Detail: h.Detail})
 		}
 		plan = append(plan, planHooksRepairAction(ctx, in.root, in.stable, host, h, in.snapshot.Status, snapshotRepairStatus))
 	}
@@ -335,14 +336,14 @@ var unrepairableActionStatus = map[string]bool{
 	"blocked": true,
 }
 
-var actionHandlers = map[string]func(ctx context.Context, root, stable string, a *doctorAction) (handledFailure bool, err error){
-	"tool": func(ctx context.Context, root, _ string, a *doctorAction) (bool, error) {
-		out, err := doctorCommand(ctx, root, 2*time.Minute, a.Argv)
+var actionHandlers = map[string]func(ctx context.Context, root, stable string, a *Action) (handledFailure bool, err error){
+	"tool": func(ctx context.Context, root, _ string, a *Action) (bool, error) {
+		out, err := Command(ctx, root, 2*time.Minute, a.Argv)
 		a.Detail = out
 		if err != nil {
 			return false, err
 		}
-		var probe doctorCheck
+		var probe Check
 		if a.Target == "node" || a.Target == "java" {
 			probe = doctorMatrixRuntime(ctx, a.Target)
 		} else {
@@ -354,7 +355,7 @@ var actionHandlers = map[string]func(ctx context.Context, root, stable string, a
 		a.Detail += "; selected " + probe.Path + " " + probe.Version
 		return false, nil
 	},
-	"snapshot": func(_ context.Context, _, _ string, a *doctorAction) (bool, error) {
+	"snapshot": func(_ context.Context, _, _ string, a *Action) (bool, error) {
 		var err error
 		a.Detail, err = hooks.RepairSnapshot(a.Target, a.Source, false)
 		if err == nil && doctorSnapshot(a.Target).Status != "ready" {
@@ -362,7 +363,7 @@ var actionHandlers = map[string]func(ctx context.Context, root, stable string, a
 		}
 		return false, err
 	},
-	"skill": func(_ context.Context, root, _ string, a *doctorAction) (bool, error) {
+	"skill": func(_ context.Context, root, _ string, a *Action) (bool, error) {
 		err := hooks.RepairSkillLink(root, a.Target, a.Source, false)
 		if err == nil {
 			a.createdLink, err = os.Lstat(a.Target)
@@ -376,7 +377,7 @@ var actionHandlers = map[string]func(ctx context.Context, root, stable string, a
 		}
 		return false, err
 	},
-	"hooks": func(ctx context.Context, root, stable string, a *doctorAction) (bool, error) {
+	"hooks": func(ctx context.Context, root, stable string, a *Action) (bool, error) {
 		if a.Target != "trae" && a.Target != "trae-cn" && doctorSnapshot(stable).Status != "ready" {
 			return false, fmt.Errorf("stable snapshot prerequisite unavailable")
 		}
@@ -414,7 +415,7 @@ var actionHandlers = map[string]func(ctx context.Context, root, stable string, a
 	},
 }
 
-func applyDoctorPlan(ctx context.Context, root, stable string, plan []doctorAction, dryRun bool) bool {
+func applyDoctorPlan(ctx context.Context, root, stable string, plan []Action, dryRun bool) bool {
 	failed := false
 	for i := range plan {
 		a := &plan[i]
@@ -446,24 +447,25 @@ func applyDoctorPlan(ctx context.Context, root, stable string, plan []doctorActi
 	return failed
 }
 
-func doctorMatrixRuntime(ctx context.Context, name string) doctorCheck {
+func doctorMatrixRuntime(ctx context.Context, name string) Check {
 	// Keep the repair probe on the same consumer resolver as the read-only report.
 	if name == "node" {
 		n := crosslang.ResolveNode(ctx)
-		r := doctorCheck{Status: "ready", Path: n.Path, Version: n.Version, Detail: n.Detail}
+		r := Check{Status: "ready", Path: n.Path, Version: n.Version, Detail: n.Detail}
 		if n.Path == "" {
 			r.Status = "unusable"
 		}
 		return r
 	}
 	j := crosslang.ResolveJDK(ctx)
-	r := doctorCheck{Status: "ready", Path: j.Path, Version: j.Version, Detail: j.Detail}
+	r := Check{Status: "ready", Path: j.Path, Version: j.Version, Detail: j.Detail}
 	if j.Path == "" {
 		r.Status = "unusable"
 	}
 	return r
 }
 
-func doctorStablePath(home string) string {
+// StablePath returns the user-scoped stable snapshot location under home.
+func StablePath(home string) string {
 	return filepath.Join(home, ".local", "catalog", "cards-v2.snapshot.json")
 }

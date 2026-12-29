@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/g-developer/yct-developer/yct-developer/v2/cmd/yct-developer/doctor"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/hooks"
 )
 
@@ -87,7 +88,7 @@ assert not {"PYTHONPATH", "PYTHONHOME", "YCT_TEST_SECRET"} & os.environ.keys()
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doctorSkill(t, root, tc.script)
-			got := doctorPythonCatalog(t.Context(), root, "")
+			got := doctor.PythonCatalog(t.Context(), root, "")
 			if tc.name == "stderr_limit" && (!strings.Contains(got.Detail, "关键异常") || !strings.Contains(got.Detail, "exceed")) {
 				t.Errorf("lost stderr tail: %s", got.Detail)
 			}
@@ -113,7 +114,7 @@ func TestDoctorCatalogPaths(t *testing.T) {
 		if err != nil || !filepath.IsAbs(resolved) {
 			t.Errorf("source %s: %q %v", dir, resolved, err)
 		}
-		if check := doctorPythonCatalog(t.Context(), dir, ""); check.Status != "ready" {
+		if check := doctor.PythonCatalog(t.Context(), dir, ""); check.Status != "ready" {
 			t.Errorf("%s: %+v", dir, check)
 		}
 	}
@@ -125,7 +126,7 @@ func TestDoctorCatalogPaths(t *testing.T) {
 	if err := os.Symlink(outside, script); err != nil {
 		t.Fatal(err)
 	}
-	if got := doctorPythonCatalog(t.Context(), root, ""); got.Status != "blocked" {
+	if got := doctor.PythonCatalog(t.Context(), root, ""); got.Status != "blocked" {
 		t.Fatalf("script escape: %+v", got)
 	}
 }
@@ -141,13 +142,13 @@ time.sleep(4)
 	ctx, cancel := context.WithTimeout(t.Context(), 400*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	got := doctorPythonCatalog(ctx, root, "")
+	got := doctor.PythonCatalog(ctx, root, "")
 	if time.Since(start) > 2*time.Second || !strings.Contains(got.Detail, context.DeadlineExceeded.Error()) {
 		t.Errorf("timeout: %+v elapsed %s", got, time.Since(start))
 	}
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
-	if got := doctorPythonCatalog(stopped, root, ""); !strings.Contains(got.Detail, context.Canceled.Error()) {
+	if got := doctor.PythonCatalog(stopped, root, ""); !strings.Contains(got.Detail, context.Canceled.Error()) {
 		t.Errorf("cancellation: %+v", got)
 	}
 }
@@ -178,7 +179,7 @@ func TestDoctorCatalogCLI(t *testing.T) {
 			t.Fatal(err)
 		}
 		var report struct {
-			Catalog  doctorCheck `json:"python_catalog"`
+			Catalog  doctor.Check `json:"python_catalog"`
 			Warnings []string    `json:"warnings"`
 		}
 		if err := json.Unmarshal(data, &report); err != nil || code != want || report.Catalog.Status != status {
@@ -223,7 +224,7 @@ func TestDoctorCatalogByHost(t *testing.T) {
 		"codex":  {SkillPath: trusted, SkillStatus: "ready"},
 		"agy":    {SkillPath: link, SkillStatus: "ready"},
 	}
-	selected, byHost := doctorCatalogs(t.Context(), link, true, hosts)
+	selected, byHost := doctor.Catalogs(t.Context(), link, true, hosts)
 	calls, err := os.ReadFile(filepath.Join(trusted, "calls"))
 	if err != nil || string(calls) != "1" || selected.Status != "ready" || byHost["codex"].Status != "ready" || byHost["agy"].Status != "ready" || byHost["claude"].Status != "unverified" {
 		t.Fatalf("calls=%q, err=%v, selected=%+v hosts=%+v", calls, err, selected, byHost)
@@ -241,7 +242,7 @@ func TestDoctorCatalogFixCLI(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, ".gemini/antigravity-cli"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	doctorFixture(t, doctorStablePath(home), `{"schema_version":"2.1","generation_id":"test"}`)
+	doctorFixture(t, doctor.StablePath(home), `{"schema_version":"2.1","generation_id":"test"}`)
 	// 不调用系统安装器，隔离与测试无关的工具和宿主。
 	for _, name := range []string{"python3", "ruff", "staticcheck", "golangci-lint", "hadolint", "codegraph", "yct-ca", "java", "javac"} {
 		doctorFixture(t, filepath.Join(tools, name), "#!/bin/sh\necho tool 21.0.1\n")
@@ -321,10 +322,10 @@ if target.is_symlink():
 				t.Fatal("readback executed a redirected skill")
 			}
 			var report struct {
-				Catalog   doctorCheck    `json:"python_catalog"`
-				Actions   []doctorAction `json:"repair_plan"`
+				Catalog   doctor.Check    `json:"python_catalog"`
+				Actions   []doctor.Action `json:"repair_plan"`
 				Readiness struct {
-					Catalogs map[string]doctorCheck `json:"python_catalog_by_host"`
+					Catalogs map[string]doctor.Check `json:"python_catalog_by_host"`
 				} `json:"readiness"`
 			}
 			if jsonErr := json.Unmarshal(data, &report); jsonErr != nil {
@@ -372,7 +373,7 @@ func TestDoctorCatalogRejectsOldInterpreter(t *testing.T) {
 printf '["/bin/python", "3.10.13"]\n'
 exit 1
 `)
-	if check := doctorPythonCatalog(t.Context(), root, ""); check.Status != "blocked" || !strings.Contains(check.Detail, "3.11") {
+	if check := doctor.PythonCatalog(t.Context(), root, ""); check.Status != "blocked" || !strings.Contains(check.Detail, "3.11") {
 		t.Fatalf("expected unsupported interpreter, got %+v", check)
 	}
 }
@@ -382,7 +383,7 @@ func TestDoctorCatalogRejectsSkillLocalLauncher(t *testing.T) {
 	doctorSkill(t, root, readyCatalogScript)
 	uv := doctorUVFixture(t, filepath.Join(root, ".venv/bin"))
 	t.Setenv("PATH", filepath.Dir(uv))
-	check, _ := doctorCatalogs(t.Context(), root, true, nil)
+	check, _ := doctor.Catalogs(t.Context(), root, true, nil)
 	if check.Status != "blocked" {
 		t.Fatalf("trusted a skill-local launcher: %+v", check)
 	}
@@ -392,7 +393,7 @@ func TestDoctorInstallerAllowsBoundedProgress(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell fixture")
 	}
-	out, err := doctorCommand(t.Context(), t.TempDir(), time.Second, []string{"/bin/sh", "-c", "printf '%40000s' x"})
+	out, err := doctor.Command(t.Context(), t.TempDir(), time.Second, []string{"/bin/sh", "-c", "printf '%40000s' x"})
 	if err != nil || len(out) > 32768 {
 		t.Fatalf("bounded installer output length=%d, error=%v", len(out), err)
 	}

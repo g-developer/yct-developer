@@ -1,4 +1,4 @@
-package main
+package doctor
 
 import (
 	"context"
@@ -70,7 +70,7 @@ func TestDoctorInspectAndCheckParityFlagsStaleQdrant(t *testing.T) {
 	pol.Retrieval.Collection = "yct_rules_v1"
 	pol.Retrieval.MetaCollection = "yct_meta_v1"
 
-	rep := doctorInspectAndCheckParity(context.Background(), pol, root)
+	rep := InspectAndCheckParity(context.Background(), pol, root)
 	if !rep.Stale || rep.RuleCount != 43690 {
 		t.Fatalf("expected stale Qdrant parity report, got: %+v", rep)
 	}

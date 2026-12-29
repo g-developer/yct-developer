@@ -20,7 +20,7 @@ const (
 )
 
 var (
-	milestoneFilenameRe = regexp.MustCompile(`^(?:b\d+|phase\d+)_.*\.(?:go|py)$`)
+	milestoneFilenameRe = regexp.MustCompile(`^(?:(?:b\d+|phase\d+)(?:_.*)?|.*_(?:b\d+|phase\d+)(?:_.*)?)\.(?:go|py)$`)
 	skippedLayoutDirs   = map[string]bool{
 		".git":          true,
 		".codegraph":    true,
@@ -54,6 +54,10 @@ func ObserveRepoLayoutHygiene(ctx context.Context, root string, files []protocol
 	signals = append(signals, analyzeNestedDuplicateModuleLayout(ctx, root)...)
 	signals = append(signals, analyzeMilestoneFileDrift(files)...)
 	return signals
+}
+
+func isEmptyOrRootRel(rel string) bool {
+	return rel == "" || rel == "."
 }
 
 func normalizeLayoutRel(rel string) string {
@@ -112,7 +116,7 @@ func analyzeGoPackageFileBloat(files []protocol.WorkspaceSourceFile) []protocol.
 	pkgFiles := make(map[string][]string)
 	for _, f := range files {
 		rel := normalizeLayoutRel(f.RelPath)
-		if rel == "" || rel == "." || !isGoWorkspaceFile(f, rel) {
+		if isEmptyOrRootRel(rel) || !isGoWorkspaceFile(f, rel) {
 			continue
 		}
 		if isGeneratedGoLayoutFile(rel, f.Content) {
@@ -190,7 +194,7 @@ func analyzeNestedDuplicateModuleLayout(ctx context.Context, root string) []prot
 			return nil
 		}
 		rel = normalizeLayoutRel(rel)
-		if rel == "" || rel == "." {
+		if isEmptyOrRootRel(rel) {
 			return nil
 		}
 		if d.IsDir() {
@@ -245,7 +249,7 @@ func analyzeMilestoneFileDrift(files []protocol.WorkspaceSourceFile) []protocol.
 	var signals []protocol.HighLevelSignal
 	for _, f := range sorted {
 		rel := normalizeLayoutRel(f.RelPath)
-		if rel == "" || rel == "." || isSkippedLayoutDir(path.Dir(rel)) || analyzer.IsStandardTestFileName(rel) {
+		if isEmptyOrRootRel(rel) || isSkippedLayoutDir(path.Dir(rel)) || analyzer.IsStandardTestFileName(rel) {
 			continue
 		}
 		lang := ""
@@ -275,7 +279,7 @@ func analyzeMilestoneFileDrift(files []protocol.WorkspaceSourceFile) []protocol.
 			Severity:        "advisory",
 			Confidence:      "high",
 			Snippet:         rel,
-			Detail:          fmt.Sprintf("source file %q uses a milestone/phase-numbered filename prefix instead of a capability-oriented name", rel),
+			Detail:          fmt.Sprintf("source file %q uses a milestone/phase-numbered filename token instead of a capability-oriented name", rel),
 			SuggestedAction: "Rename the file to reflect its cohesive domain capability rather than an implementation batch or phase.",
 		})
 	}

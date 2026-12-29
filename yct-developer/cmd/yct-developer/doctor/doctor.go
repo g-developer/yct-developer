@@ -1,8 +1,9 @@
-package main
+package doctor
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -15,7 +16,7 @@ import (
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/yctca"
 )
 
-type doctorCmdOptions struct {
+type cmdOptions struct {
 	root           string
 	checkSchema    bool
 	checkCatalog   bool
@@ -26,7 +27,8 @@ type doctorCmdOptions struct {
 	skillSource    string
 }
 
-func cmdDoctor(ctx context.Context, args []string) int {
+// Run executes the `yct-developer doctor` subcommand and returns the process exit code.
+func Run(ctx context.Context, args []string, version, revision string) int {
 	opts, code, ok := parseDoctorFlags(args)
 	if !ok {
 		return code
@@ -36,8 +38,8 @@ func cmdDoctor(ctx context.Context, args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	state := gatherDoctorState(ctx, opts, absRoot)
-	if !emitDoctorOutput(state.textInput) {
+	state := gatherDoctorState(ctx, opts, absRoot, version, revision)
+	if !emitDoctorOutput(state.textInput, version) {
 		return 2
 	}
 	if state.failed {
@@ -46,20 +48,30 @@ func cmdDoctor(ctx context.Context, args []string) int {
 	return 0
 }
 
+func parseSubcommandFlags(fs *flag.FlagSet, args []string) (int, bool) {
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0, false
+		}
+		return 1, false
+	}
+	return 0, true
+}
+
 type doctorState struct {
 	textInput doctorTextInput
 	failed    bool
 }
 
-func gatherDoctorState(ctx context.Context, opts doctorCmdOptions, absRoot string) doctorState {
-	report := map[string]any{"version": version, "revision": buildRevision(), "root": absRoot}
+func gatherDoctorState(ctx context.Context, opts cmdOptions, absRoot, version, revision string) doctorState {
+	report := map[string]any{"version": version, "revision": revision, "root": absRoot}
 	pol, sources, policyCheck, polErr := loadDoctorPolicyReport(absRoot, report)
 	matrix := buildDoctorToolMatrix(ctx, absRoot, report)
 	coverage, qdrant, qStatus, qHealth := inspectDoctorInfra(ctx, absRoot, pol, polErr, report)
 	stable, snapshotCheck := inspectDoctorSnapshot()
 	hostReport := hooks.InspectHosts(ctx, absRoot, stable)
 	executeCatalog := opts.checkCatalog && !opts.dryRun
-	pyCatCheck, hostCatalogs := doctorCatalogs(ctx, opts.skillSource, executeCatalog, hostReport)
+	pyCatCheck, hostCatalogs := Catalogs(ctx, opts.skillSource, executeCatalog, hostReport)
 	schemaRep, schemaWarnCount := evaluateDoctorSchema(ctx, doctorSchemaEvalInput{
 		absRoot: absRoot, opts: opts, pol: pol, polErr: polErr, qHealth: qHealth,
 		hostReport: hostReport, report: report, qdrant: qdrant,
@@ -93,15 +105,15 @@ func gatherDoctorState(ctx context.Context, opts doctorCmdOptions, absRoot strin
 	}
 }
 
-func isDoctorCatalogFailed(opts doctorCmdOptions, executeCatalog bool, pyCat doctorCheck) bool {
+func isDoctorCatalogFailed(opts cmdOptions, executeCatalog bool, pyCat Check) bool {
 	if executeCatalog && pyCat.Status != "ready" {
 		return true
 	}
 	return opts.skillSource != "" && pyCat.Status == "blocked"
 }
 
-func parseDoctorFlags(args []string) (doctorCmdOptions, int, bool) {
-	var o doctorCmdOptions
+func parseDoctorFlags(args []string) (cmdOptions, int, bool) {
+	var o cmdOptions
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.StringVar(&o.root, "root", ".", "repository root")
 	fs.BoolVar(&o.checkSchema, "check-qdrant-schema", false, "inspect configured Qdrant schema")
@@ -121,14 +133,14 @@ func parseDoctorFlags(args []string) (doctorCmdOptions, int, bool) {
 	return o, 0, true
 }
 
-func loadDoctorPolicyReport(absRoot string, report map[string]any) (policy.Policy, []string, doctorCheck, error) {
+func loadDoctorPolicyReport(absRoot string, report map[string]any) (policy.Policy, []string, Check, error) {
 	pol, sources, polErr := policy.LoadEffective(absRoot)
 	if sources == nil {
 		sources = []string{}
 	}
 	report["policy_ok"] = polErr == nil
 	report["policy_sources"] = sources
-	policyCheck := doctorCheck{Status: "ready", Path: policy.ProjectPolicyPath(absRoot)}
+	policyCheck := Check{Status: "ready", Path: policy.ProjectPolicyPath(absRoot)}
 	if _, err := os.Stat(policyCheck.Path); os.IsNotExist(err) {
 		policyCheck.Status = "defaults"
 		policyCheck.Detail = "project .yct-dev/policy.yaml absent; effective defaults and available overlays are valid"
@@ -147,7 +159,7 @@ func loadDoctorPolicyReport(absRoot string, report map[string]any) (policy.Polic
 	return pol, sources, policyCheck, polErr
 }
 
-func buildDoctorToolMatrix(ctx context.Context, absRoot string, report map[string]any) map[string]doctorCheck {
+func buildDoctorToolMatrix(ctx context.Context, absRoot string, report map[string]any) map[string]Check {
 	matrix := doctorMatrix(ctx, absRoot)
 	tools := make(map[string]string, len(matrix))
 	for name, check := range matrix {
@@ -187,18 +199,18 @@ func inspectDoctorInfra(ctx context.Context, absRoot string, pol policy.Policy, 
 	return coverage, qdrant, qStatus, qHealth
 }
 
-func inspectDoctorSnapshot() (string, doctorCheck) {
+func inspectDoctorSnapshot() (string, Check) {
 	home, homeErr := os.UserHomeDir()
 	if homeErr != nil || !filepath.IsAbs(home) {
-		return "", doctorCheck{Status: "blocked", Detail: "home directory unavailable"}
+		return "", Check{Status: "blocked", Detail: "home directory unavailable"}
 	}
-	stable := doctorStablePath(home)
+	stable := StablePath(home)
 	return stable, doctorSnapshot(stable)
 }
 
 type doctorSchemaEvalInput struct {
 	absRoot    string
-	opts       doctorCmdOptions
+	opts       cmdOptions
 	pol        policy.Policy
 	polErr     error
 	qHealth    string
@@ -212,7 +224,7 @@ func evaluateDoctorSchema(ctx context.Context, in doctorSchemaEvalInput) (*retri
 	if (!in.opts.checkSchema && (in.qHealth != "http-200" || catalogRoot == "")) || in.polErr != nil {
 		return nil, 0
 	}
-	rep := doctorInspectAndCheckParity(ctx, in.pol, catalogRoot)
+	rep := InspectAndCheckParity(ctx, in.pol, catalogRoot)
 	warnCount := 0
 	if in.opts.checkSchema {
 		in.report["qdrant_schema"] = rep
@@ -233,17 +245,17 @@ func evaluateDoctorSchema(ctx context.Context, in doctorSchemaEvalInput) (*retri
 type doctorRepairPhaseInput struct {
 	absRoot        string
 	stable         string
-	opts           doctorCmdOptions
-	matrix         map[string]doctorCheck
-	snapshotCheck  doctorCheck
+	opts           cmdOptions
+	matrix         map[string]Check
+	snapshotCheck  Check
 	hostReport     map[string]hooks.HostReadiness
-	pyCatCheck     doctorCheck
-	hostCatalogs   map[string]doctorCheck
+	pyCatCheck     Check
+	hostCatalogs   map[string]Check
 	executeCatalog bool
 	report         map[string]any
 }
 
-func runDoctorRepairPhase(ctx context.Context, in doctorRepairPhaseInput) (map[string]hooks.HostReadiness, doctorCheck, map[string]doctorCheck, bool) {
+func runDoctorRepairPhase(ctx context.Context, in doctorRepairPhaseInput) (map[string]hooks.HostReadiness, Check, map[string]Check, bool) {
 	in.report["readiness_phase"] = "before_repair; per-action results include apply and consumer readback"
 	plan := doctorRepairPlan(ctx, doctorRepairPlanInput{
 		root:           in.absRoot,
@@ -266,14 +278,14 @@ func runDoctorRepairPhase(ctx context.Context, in doctorRepairPhaseInput) (map[s
 	pyCat := in.pyCatCheck
 	if in.executeCatalog && pyCat.Status == "ready" {
 		// 只复验已同意的真实目录，避免重新跟随被替换的来源链接。
-		pyCat = doctorPythonCatalog(ctx, in.opts.skillSource, pyCat.Path)
+		pyCat = PythonCatalog(ctx, in.opts.skillSource, pyCat.Path)
 	}
 	hostReport := hooks.InspectHosts(ctx, in.absRoot, in.stable)
-	var hostCatalogs map[string]doctorCheck
+	var hostCatalogs map[string]Check
 	if in.executeCatalog {
 		_, hostCatalogs = bindDoctorCatalogs(pyCat, hostReport)
 	} else {
-		pyCat, hostCatalogs = doctorCatalogs(ctx, in.opts.skillSource, false, hostReport)
+		pyCat, hostCatalogs = Catalogs(ctx, in.opts.skillSource, false, hostReport)
 	}
 	if reconcileSkillReadback(in.absRoot, plan, hostCatalogs) {
 		repairFailed = true
@@ -283,7 +295,7 @@ func runDoctorRepairPhase(ctx context.Context, in doctorRepairPhaseInput) (map[s
 	return hostReport, pyCat, hostCatalogs, repairFailed
 }
 
-func reconcileSkillReadback(absRoot string, plan []doctorAction, hostCatalogs map[string]doctorCheck) bool {
+func reconcileSkillReadback(absRoot string, plan []Action, hostCatalogs map[string]Check) bool {
 	failed := false
 	for i := range plan {
 		a := &plan[i]
@@ -295,7 +307,7 @@ func reconcileSkillReadback(absRoot string, plan []doctorAction, hostCatalogs ma
 	return failed
 }
 
-func collectDoctorWarnings(absRoot string, coverage *yctca.CoverageSummary, matrix map[string]doctorCheck, hostReport map[string]hooks.HostReadiness, pyCat doctorCheck, schemaRep *retrieval.SchemaCheckReport) []string {
+func collectDoctorWarnings(absRoot string, coverage *yctca.CoverageSummary, matrix map[string]Check, hostReport map[string]hooks.HostReadiness, pyCat Check, schemaRep *retrieval.SchemaCheckReport) []string {
 	warnings := doctorWarnings(absRoot, coverage, matrix, hostReport, pyCat)
 	if schemaRep != nil && schemaRep.Stale {
 		warnings = append(warnings, "qdrant index stale: "+schemaRep.StaleReason+"; sync or rebuild Qdrant index")
@@ -304,22 +316,22 @@ func collectDoctorWarnings(absRoot string, coverage *yctca.CoverageSummary, matr
 }
 
 type doctorTextInput struct {
-	opts          doctorCmdOptions
+	opts          cmdOptions
 	absRoot       string
 	polErr        error
 	qStatus       string
 	sources       []string
-	matrix        map[string]doctorCheck
-	policyCheck   doctorCheck
-	snapshotCheck doctorCheck
-	pyCatCheck    doctorCheck
-	hostCatalogs  map[string]doctorCheck
+	matrix        map[string]Check
+	policyCheck   Check
+	snapshotCheck Check
+	pyCatCheck    Check
+	hostCatalogs  map[string]Check
 	hostReport    map[string]hooks.HostReadiness
 	warnings      []string
 	report        map[string]any
 }
 
-func emitDoctorOutput(in doctorTextInput) bool {
+func emitDoctorOutput(in doctorTextInput, version string) bool {
 	if in.opts.asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -341,7 +353,7 @@ func emitDoctorOutput(in doctorTextInput) bool {
 		fmt.Printf("  warn: %s\n", w)
 	}
 	if in.opts.fix {
-		if plan, ok := in.report["repair_plan"].([]doctorAction); ok {
+		if plan, ok := in.report["repair_plan"].([]Action); ok {
 			for _, a := range plan {
 				fmt.Printf("  repair %s %s: %s argv=%q %s\n", a.Kind, a.Target, a.Status, a.Argv, a.Detail)
 			}
@@ -353,7 +365,7 @@ func emitDoctorOutput(in doctorTextInput) bool {
 	return true
 }
 
-func printDoctorHostDetails(hostReport map[string]hooks.HostReadiness, hostCatalogs map[string]doctorCheck) {
+func printDoctorHostDetails(hostReport map[string]hooks.HostReadiness, hostCatalogs map[string]Check) {
 	for _, name := range []string{"codex", "claude", "agy", "trae", "trae-cn", "git"} {
 		h := hostReport[name]
 		fmt.Printf("  host %s: %s enforcement=%s trust=%s skill=%s %s\n", name, h.Status, h.Enforcement, h.Trust, h.SkillStatus, h.Detail)
