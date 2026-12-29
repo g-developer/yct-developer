@@ -67,6 +67,9 @@ var highOrderAdmitRules = map[string]highOrderAdmitFn{
 	SigArchBooleanOptions:           admitAlways,
 	SigArchNativeCrossLayer:         admitAlways,
 	SigArchNativeInterfaceBloat:     admitAlways,
+	SigArchPackageFileBloat:         admitAlways,
+	SigArchNestedModuleLayout:       admitAlways,
+	SigArchMilestoneFileDrift:       admitAlways,
 	SigArchCrossLayerCoupling:       admitAlways,
 	SigArchInterfaceBloat:           admitAlways,
 	SigArchExcessiveFanOut:          admitAlways,
@@ -310,6 +313,7 @@ func (s HighOrderScope) ObserveWorkspace(ctx context.Context, root string, files
 		}
 	}
 	out = append(out, ObserveWorkspacePackageGraph(root, files)...)
+	out = append(out, ObserveRepoLayoutHygiene(ctx, root, files)...)
 	clones, err := AnalyzeGoLogicClones(ctx, files)
 	if err != nil {
 		return out, gaps, err

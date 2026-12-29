@@ -63,6 +63,7 @@ var panoramaPatterns = []panoramaPatternDef{
 	{"resilience.network", "Network Resilience"},
 	{"observability.cardinality", "Metric Cardinality"},
 	{"maintainability.logic_clones", "Shared Logic Candidates"},
+	{"maintainability.package_layout", "Package & Module Layout"},
 }
 
 // patternsForSignal is a static SignalID-to-pattern mapping. A signal may
@@ -90,6 +91,9 @@ var patternIDsBySignal = map[string][]string{
 	crosslang.SigArchNativeInterfaceBloat:          {"structural.isp"},
 	crosslang.SigArchNativeCrossLayer:              {"structural.facade", "structural.anti_corruption_layer", "structural.dip"},
 	crosslang.SigArchCrossLayerCoupling:            {"structural.facade", "structural.anti_corruption_layer", "structural.dip"},
+	crosslang.SigArchPackageFileBloat:              {"maintainability.package_layout", "structural.facade"},
+	crosslang.SigArchNestedModuleLayout:            {"maintainability.package_layout", "structural.dip"},
+	crosslang.SigArchMilestoneFileDrift:            {"maintainability.package_layout"},
 	crosslang.SigConcLockOrderInversion:            {"resilience.concurrency"},
 	crosslang.SigConcIOUnderLock:                   {"resilience.concurrency"},
 	crosslang.SigConcUnboundedQueueOrTasks:         {"resilience.concurrency"},
@@ -148,6 +152,9 @@ type architectureRootCauseSpec struct {
 
 var rootCauseBySignal = map[string]architectureRootCauseSpec{
 	crosslang.SigArchGodFile:                       {"oversized_module", "File combines too many responsibilities"},
+	crosslang.SigArchPackageFileBloat:              {"package_file_bloat", "Go package directory contains too many non-test source files"},
+	crosslang.SigArchNestedModuleLayout:            {"nested_module_layout", "Nested duplicate go.mod module directory detected"},
+	crosslang.SigArchMilestoneFileDrift:            {"milestone_file_drift", "Filename uses milestone/phase prefix instead of capability name"},
 	crosslang.SigArchStatefulClosure:               {"shared_ui_lifecycle", "Async operations share a large closure"},
 	crosslang.SigArchTransportSQL:                  {"transport_sql", "Transport owns data access despite a sibling layer"},
 	crosslang.SigArchBooleanOptions:                {"boolean_routing", "Boolean combinations control execution modes"},

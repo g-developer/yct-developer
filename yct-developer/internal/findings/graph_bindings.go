@@ -376,6 +376,8 @@ var signalLayers = map[string]string{
 	crosslang.SigArchOverlongFunction: "C0", crosslang.SigArchHighCyclomaticComplexity: "C0",
 	crosslang.SigArchExcessiveFanOut: "A1", crosslang.SigArchCrossLayerCoupling: "A1",
 	crosslang.SigArchLargeBranchChain: "C0", crosslang.SigArchInterfaceBloat: "A2",
+	crosslang.SigArchPackageFileBloat: "A2", crosslang.SigArchNestedModuleLayout: "A1",
+	crosslang.SigArchMilestoneFileDrift: "A2",
 	crosslang.SigLinuxFDOrResourceLeak: "C1", crosslang.SigLinuxUnboundedPipeProcess: "C1",
 	crosslang.SigLinuxUnboundedMemoryOrIO: "C1", crosslang.SigLinuxContainerCgroupOOM: "C1",
 	crosslang.SigLinuxKernelSysctlRisk: "C1", crosslang.SigNetMissingTimeout: "C1",

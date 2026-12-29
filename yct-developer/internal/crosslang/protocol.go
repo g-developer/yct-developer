@@ -37,6 +37,9 @@ const (
 	SigArchNativeInterfaceBloat     = "arch_native_interface_bloat"
 	SigArchStateMagicInAdapter      = "arch_state_magic_in_adapter"
 	SigArchStateTransitionAsymmetry = "arch_state_transition_asymmetry"
+	SigArchPackageFileBloat         = "arch_package_file_bloat"
+	SigArchNestedModuleLayout       = "arch_nested_module_layout"
+	SigArchMilestoneFileDrift       = "arch_milestone_file_drift"
 )
 
 // Canonical cross-language high-level signal IDs (29 closed signals synced with schemas/shared-defs.v2.json).

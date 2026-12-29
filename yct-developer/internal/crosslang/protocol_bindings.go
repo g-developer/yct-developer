@@ -205,9 +205,11 @@ func legacyComplexityCard(s HighLevelSignal) string {
 }
 
 var legacyStaticCardMap = map[string]string{
-	SigArchOverlongFunction: "card.refactoring.break_god_object_with_guard_tests",
-	SigArchExcessiveFanOut:  "card.refactoring.dependency_hygiene_and_minimal_surface",
-	SigArchLargeBranchChain: "card.refactoring.strategy_state_over_branch_chains",
+	SigArchOverlongFunction:   "card.refactoring.break_god_object_with_guard_tests",
+	SigArchExcessiveFanOut:    "card.refactoring.dependency_hygiene_and_minimal_surface",
+	SigArchLargeBranchChain:   "card.refactoring.strategy_state_over_branch_chains",
+	SigArchPackageFileBloat:   "card.refactoring.break_god_object_with_guard_tests",
+	SigArchNestedModuleLayout: "card.refactoring.dependency_hygiene_and_minimal_surface",
 }
 
 func legacyCardForSignal(s HighLevelSignal) string {

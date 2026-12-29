@@ -401,6 +401,9 @@ func isHighOrderSignalRelevant(scope *crosslang.HighOrderScope, signal crosslang
 	if signal.SignalID == crosslang.SigConcLockOrderInversion {
 		return signal.GoLockOrderCycle.TouchesFile(scope.IncludesFile)
 	}
+	if signal.SignalID == crosslang.SigArchPackageFileBloat || signal.SignalID == crosslang.SigArchNestedModuleLayout {
+		return scope.IncludesPackage(filepath.ToSlash(filepath.Dir(signal.File)))
+	}
 	if signal.SignalID == crosslang.SigArchCrossLayerCoupling {
 		for _, node := range strings.Fields(repl.Replace(signal.SectionOrSymbol + " " + signal.Detail)) {
 			if scope.IntersectsDirectory(node) {
@@ -511,6 +514,7 @@ func runPostHighOrderWithScope(ctx context.Context, in postHighOrderScopeInput) 
 	}
 	issues = filterPostHighOrderIssuesByDiffWithScope(issues, opts.AuditAll, opts.DeepReview, files, untracked, diffLines)
 	issues = suppressBaselineGodFiles(ctx, rep.Root, opts, files, index, issues)
+	issues = suppressBaselineLayoutDrift(ctx, rep.Root, in, issues)
 	appendHighOrderIssues(rep, pol, issues, gaps, enforce)
 }
 
@@ -588,7 +592,7 @@ func partitionPostHighOrderByDiff(
 			baselineIssues = append(baselineIssues, iss)
 			continue
 		}
-		if isAuditFailOnNewDiffHighOrderIssue(iss, in, changedSet, changedPkgDirs, funcCache, nonGrowingGod) {
+		if isAuditFailOnNewDiffHighOrderIssue(ctx, root, iss, in, changedSet, changedPkgDirs, funcCache, nonGrowingGod) {
 			diffIssues = append(diffIssues, iss)
 		} else {
 			baselineIssues = append(baselineIssues, iss)
@@ -606,6 +610,8 @@ func partitionPostHighOrderByDiff(
 }
 
 func isAuditFailOnNewDiffHighOrderIssue(
+	ctx context.Context,
+	root string,
 	iss crosslang.HighOrderIssue,
 	in postHighOrderScopeInput,
 	changedSet, changedPkgDirs map[string]bool,
@@ -619,6 +625,14 @@ func isAuditFailOnNewDiffHighOrderIssue(
 	if iss.ID == crosslang.SigArchGodFile || iss.ID == crosslang.SigArchGodStruct {
 		hasDiff := len(in.diffLines[rel]) > 0 || in.untracked[rel]
 		return hasDiff && !nonGrowingGod[rel][iss.ID]
+	}
+	baseRef := effectiveBaseRef(in.opts.BaseRef)
+	if iss.ID == crosslang.SigArchPackageFileBloat {
+		return changedPkgDirs[PackageDirForFile(rel)] && pkgGainedGoSourceFileInDiff(ctx, root, baseRef, PackageDirForFile(rel), in)
+	}
+	if iss.ID == crosslang.SigArchMilestoneFileDrift {
+		return shouldAdmitDiffHighOrderIssue(iss, in.opts.DeepReview, in.untracked, in.diffLines, funcCache) &&
+			isNewlyIntroducedFileInDiff(ctx, root, baseRef, rel, in)
 	}
 	if highOrderDiffScopeRegistry[iss.ID] == diffScopePkgWide {
 		return changedPkgDirs[PackageDirForFile(rel)]
@@ -732,6 +746,85 @@ func baseNonGrowingGodIssueIDs(
 	return matched
 }
 
+func effectiveBaseRef(baseRef string) string {
+	trimmed := strings.TrimSpace(baseRef)
+	if trimmed == "" {
+		return "HEAD"
+	}
+	return trimmed
+}
+
+func isNewlyIntroducedFileInDiff(ctx context.Context, root, baseRef, rel string, in postHighOrderScopeInput) bool {
+	if !in.isGitRepo {
+		return true
+	}
+	if in.untracked[rel] {
+		return true
+	}
+	if oldRel := in.diff.renamedFrom[rel]; oldRel != "" && oldRel != rel {
+		return true
+	}
+	_, existsAtBase := gitShowFileBytes(ctx, root, baseRef, rel)
+	return !existsAtBase
+}
+
+func pkgGainedGoSourceFileInDiff(ctx context.Context, root, baseRef, pkgDir string, in postHighOrderScopeInput) bool {
+	if !in.isGitRepo {
+		return true
+	}
+	checked := make(map[string]bool)
+	checkCandidate := func(raw string) bool {
+		rel := filepath.ToSlash(strings.TrimPrefix(raw, "./"))
+		if checked[rel] || PackageDirForFile(rel) != pkgDir {
+			return false
+		}
+		checked[rel] = true
+		low := strings.ToLower(rel)
+		if !strings.HasSuffix(low, ".go") || strings.HasSuffix(low, "_test.go") {
+			return false
+		}
+		if in.untracked[rel] || movedAcrossPackageDirs(in.diff.renamedFrom[rel], rel) {
+			return true
+		}
+		_, existsAtBase := gitShowFileBytes(ctx, root, baseRef, rel)
+		return !existsAtBase
+	}
+	for _, cf := range in.changed {
+		if checkCandidate(cf) {
+			return true
+		}
+	}
+	for uf, ok := range in.untracked {
+		if ok && checkCandidate(uf) {
+			return true
+		}
+	}
+	return false
+}
+
+func suppressBaselineLayoutDrift(ctx context.Context, root string, in postHighOrderScopeInput, issues []crosslang.HighOrderIssue) []crosslang.HighOrderIssue {
+	if in.opts.AuditAll || !in.isGitRepo || len(issues) == 0 {
+		return issues
+	}
+	baseRef := effectiveBaseRef(in.opts.BaseRef)
+	out := make([]crosslang.HighOrderIssue, 0, len(issues))
+	for _, iss := range issues {
+		rel := filepath.ToSlash(strings.TrimPrefix(iss.File, "./"))
+		switch iss.ID {
+		case crosslang.SigArchMilestoneFileDrift:
+			if !isNewlyIntroducedFileInDiff(ctx, root, baseRef, rel, in) {
+				continue
+			}
+		case crosslang.SigArchPackageFileBloat:
+			if !pkgGainedGoSourceFileInDiff(ctx, root, baseRef, PackageDirForFile(rel), in) {
+				continue
+			}
+		}
+		out = append(out, iss)
+	}
+	return out
+}
+
 func lineSpanTouchesDiff(start, end int, hunk map[int]bool) bool {
 	if hunk[0] {
 		return true
@@ -822,10 +915,13 @@ const (
 var highOrderDiffScopeRegistry = map[string]highOrderDiffScope{
 	crosslang.SigArchCrossLayerCoupling: diffScopePkgWide,
 	crosslang.SigConcLockOrderInversion: diffScopePkgWide,
+	crosslang.SigArchPackageFileBloat:   diffScopePkgWide,
+	crosslang.SigArchNestedModuleLayout: diffScopePkgWide,
 	crosslang.SigArchGodFile:            diffScopeFileTouch,
 	crosslang.SigArchGodStruct:          diffScopeFileTouch,
 	crosslang.SigArchExcessiveFanOut:    diffScopeFileTouch,
 	crosslang.SigArchInterfaceBloat:     diffScopeFileTouch,
+	crosslang.SigArchMilestoneFileDrift: diffScopeFileTouch,
 }
 
 func shouldAdmitDiffHighOrderIssue(

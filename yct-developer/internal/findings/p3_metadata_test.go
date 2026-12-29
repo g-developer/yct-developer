@@ -92,3 +92,26 @@ func TestInfraScopeGapsProjectPredicateCardWithoutTypedWitness(t *testing.T) {
 func structCoverage(predicate string) archfacts.Coverage {
 	return archfacts.Coverage{Predicate: predicate, State: archfacts.Partial}
 }
+
+func TestLayoutHygieneSignalsProjectPredicateMetadata(t *testing.T) {
+	cases := []struct {
+		signal    string
+		layer     string
+		predicate string
+	}{
+		{crosslang.SigArchPackageFileBloat, "A2", "arch.cohesion.package_function_cluster_mixing"},
+		{crosslang.SigArchNestedModuleLayout, "A1", "arch.boundary.shared_util_domain_pollution"},
+		{crosslang.SigArchMilestoneFileDrift, "A2", "arch.cohesion.package_function_cluster_mixing"},
+	}
+	for _, tc := range cases {
+		rows := Signals([]crosslang.HighLevelSignal{{
+			SignalID: tc.signal, Domain: crosslang.DomainArchitecture,
+			AdapterKind: "go", File: "internal/pkg/a.go", SectionOrSymbol: "package:internal/pkg",
+			LineStart: 1, LineEnd: 1, Severity: "advisory", Confidence: "high",
+			Detail: "layout hygiene test",
+		}})
+		if len(rows) != 1 || rows[0].Layer != tc.layer || rows[0].PredicateID != tc.predicate {
+			t.Fatalf("signal %s projection mismatch: %+v", tc.signal, rows)
+		}
+	}
+}
