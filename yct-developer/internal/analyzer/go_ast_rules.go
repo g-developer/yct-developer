@@ -5,10 +5,12 @@ import (
 	"go/token"
 	"reflect"
 	"sync"
+
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/astcore"
 )
 
 func isMutableCollectionGlobal(typ, rhs ast.Expr, consts map[string]bool) bool {
-	if isStaticStringMapExprWithConsts(rhs, consts) || isFixedLengthArrayType(typ, rhs) {
+	if astcore.IsStaticStringMapExprWithConsts(rhs, consts) || isFixedLengthArrayType(typ, rhs) {
 		return false
 	}
 	if isSliceOrMapTypeExpr(typ) {
@@ -81,16 +83,6 @@ func collectValueSpecUnexportedCollectionLiterals(vs *ast.ValueSpec, out map[str
 	}
 }
 
-func unwrapParens(e ast.Expr) ast.Expr {
-	for {
-		p, ok := e.(*ast.ParenExpr)
-		if !ok {
-			return e
-		}
-		e = p.X
-	}
-}
-
 var readOnlyBuiltinHelpers = map[string]bool{
 	"len": true, "cap": true, "slices.Contains": true, "slices.Index": true,
 	"slices.Clone": true, "maps.Clone": true, "maps.Keys": true, "maps.Values": true,
@@ -98,12 +90,12 @@ var readOnlyBuiltinHelpers = map[string]bool{
 }
 
 func unwrapRootTargetExpr(e ast.Expr) ast.Expr {
-	for cur := unwrapParens(e); cur != nil; {
+	for cur := astcore.UnwrapParens(e); cur != nil; {
 		next := stepRootTargetExpr(cur)
 		if next == nil {
 			return cur
 		}
-		cur = unwrapParens(next)
+		cur = astcore.UnwrapParens(next)
 	}
 	return nil
 }
@@ -132,12 +124,12 @@ type mutationScanCtx struct {
 }
 
 func unwrapIdentOrSliceExpr(e ast.Expr) *ast.Ident {
-	for cur := unwrapParens(e); cur != nil; {
+	for cur := astcore.UnwrapParens(e); cur != nil; {
 		switch x := cur.(type) {
 		case *ast.Ident:
 			return x
 		case *ast.SliceExpr:
-			cur = unwrapParens(x.X)
+			cur = astcore.UnwrapParens(x.X)
 		default:
 			return nil
 		}
@@ -193,7 +185,7 @@ var getMutationNodeHandlers = sync.OnceValue(func() map[reflect.Type]func(ast.No
 		reflect.TypeOf((*ast.CallExpr)(nil)): func(n ast.Node, m *mutationScanCtx) {
 			x := n.(*ast.CallExpr)
 			m.markRoot(x.Fun)
-			if !readOnlyBuiltinHelpers[exprName(x.Fun)] {
+			if !readOnlyBuiltinHelpers[astcore.ExprName(x.Fun)] {
 				for _, arg := range x.Args {
 					m.markRoot(arg)
 				}
@@ -284,12 +276,12 @@ func isSyncPrimitiveTypeExpr(typ ast.Expr) bool {
 	if !ok {
 		return false
 	}
-	nm := exprName(sel)
+	nm := astcore.ExprName(sel)
 	return nm == "sync.Mutex" || nm == "sync.RWMutex" || nm == "sync.Once"
 }
 
 func isMutableGlobalExpr(typ, rhs ast.Expr, consts map[string]bool) bool {
-	if isStaticStringMapExprWithConsts(rhs, consts) || isFixedLengthArrayType(typ, rhs) || isSyncPrimitiveTypeExpr(typ) {
+	if astcore.IsStaticStringMapExprWithConsts(rhs, consts) || isFixedLengthArrayType(typ, rhs) || isSyncPrimitiveTypeExpr(typ) {
 		return false
 	}
 	if isSliceOrMapTypeExpr(typ) {
@@ -301,7 +293,7 @@ func isMutableGlobalExpr(typ, rhs ast.Expr, consts map[string]bool) bool {
 	if cl, ok := rhs.(*ast.CompositeLit); ok {
 		return isSliceOrMapTypeExpr(cl.Type)
 	}
-	if call, ok := rhs.(*ast.CallExpr); ok && exprName(call.Fun) == "make" && len(call.Args) > 0 {
+	if call, ok := rhs.(*ast.CallExpr); ok && astcore.ExprName(call.Fun) == "make" && len(call.Args) > 0 {
 		return isSliceOrMapTypeExpr(call.Args[0])
 	}
 	return false

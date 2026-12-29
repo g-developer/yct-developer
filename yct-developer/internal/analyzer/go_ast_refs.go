@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/astcore"
 )
 
 func isSmallConstSliceLit(e ast.Expr) bool {
@@ -96,8 +98,8 @@ func sqlCallLooksLikeWrite(callee string, args []ast.Expr) bool {
 	}
 	for _, a := range args {
 		if bl, ok := a.(*ast.BasicLit); ok && bl.Kind == token.STRING {
-			norm := normalizeSQLText(unquoteGoStringLit(bl.Value))
-			if containsAnySub(norm, "insert ", "update ", "delete ", "create ", "alter ", "drop ", "truncate ", "merge ") {
+			norm := astcore.NormalizeSQLText(astcore.UnquoteGoStringLit(bl.Value))
+			if astcore.ContainsAnySub(norm, "insert ", "update ", "delete ", "create ", "alter ", "drop ", "truncate ", "merge ") {
 				return true
 			}
 		}
@@ -119,151 +121,9 @@ func resourceArgIdentName(e ast.Expr) string {
 			return x.Name
 		}
 	case *ast.SelectorExpr:
-		return bodySelectorBaseIdent(x)
+		return astcore.BodySelectorBaseIdent(x)
 	}
 	return ""
-}
-
-func bodySelectorBaseIdent(x *ast.SelectorExpr) string {
-	if x.Sel == nil || x.Sel.Name != "Body" {
-		return ""
-	}
-	cur := ast.Unparen(x.X)
-	for {
-		sel, ok := cur.(*ast.SelectorExpr)
-		if !ok {
-			break
-		}
-		cur = ast.Unparen(sel.X)
-	}
-	if id, ok := cur.(*ast.Ident); ok && id.Name != "" && id.Name != "_" {
-		return id.Name
-	}
-	return ""
-}
-
-var wrapperConstructorExactCallees = map[string]bool{
-	"io.NopCloser": true, "io.LimitReader": true, "io.TeeReader": true, "io.MultiReader": true,
-	"bufio.NewReader": true, "bufio.NewReaderSize": true, "bufio.NewScanner": true,
-	"gzip.NewReader": true, "zlib.NewReader": true, "json.NewDecoder": true, "csv.NewReader": true,
-}
-
-func isWrapperConstructorCallee(callee string) bool {
-	if callee == "" {
-		return false
-	}
-	if wrapperConstructorExactCallees[callee] {
-		return true
-	}
-	base := callee
-	if dot := strings.LastIndex(callee, "."); dot >= 0 {
-		base = callee[dot+1:]
-	}
-	return strings.HasPrefix(base, "New") || strings.HasPrefix(base, "Wrap") || strings.HasPrefix(base, "wrap")
-}
-
-type ownershipTransferCtx struct {
-	helpers *pkgHelperFacts
-	add     func(string)
-	walk    func(ast.Expr)
-}
-
-var getOwnershipTransferHandlers = sync.OnceValue(func() map[reflect.Type]func(ast.Expr, *ownershipTransferCtx) {
-	return map[reflect.Type]func(ast.Expr, *ownershipTransferCtx){
-		reflect.TypeOf((*ast.Ident)(nil)): func(cur ast.Expr, ctx *ownershipTransferCtx) {
-			ctx.add(cur.(*ast.Ident).Name)
-		},
-		reflect.TypeOf((*ast.ParenExpr)(nil)): func(cur ast.Expr, ctx *ownershipTransferCtx) {
-			ctx.walk(cur.(*ast.ParenExpr).X)
-		},
-		reflect.TypeOf((*ast.UnaryExpr)(nil)): func(cur ast.Expr, ctx *ownershipTransferCtx) {
-			if x := cur.(*ast.UnaryExpr); x.Op == token.AND {
-				ctx.walk(x.X)
-			}
-		},
-		reflect.TypeOf((*ast.StarExpr)(nil)): func(cur ast.Expr, ctx *ownershipTransferCtx) {
-			ctx.walk(cur.(*ast.StarExpr).X)
-		},
-		reflect.TypeOf((*ast.SelectorExpr)(nil)): func(cur ast.Expr, ctx *ownershipTransferCtx) {
-			if id, ok := cur.(*ast.SelectorExpr).X.(*ast.Ident); ok {
-				ctx.add(id.Name)
-			}
-		},
-		reflect.TypeOf((*ast.TypeAssertExpr)(nil)): func(cur ast.Expr, ctx *ownershipTransferCtx) {
-			ctx.walk(cur.(*ast.TypeAssertExpr).X)
-		},
-		reflect.TypeOf((*ast.CompositeLit)(nil)): func(cur ast.Expr, ctx *ownershipTransferCtx) {
-			for _, elt := range cur.(*ast.CompositeLit).Elts {
-				if kv, ok := elt.(*ast.KeyValueExpr); ok {
-					ctx.walk(kv.Value)
-				} else {
-					ctx.walk(elt)
-				}
-			}
-		},
-		reflect.TypeOf((*ast.FuncLit)(nil)): func(cur ast.Expr, ctx *ownershipTransferCtx) {
-			ast.Inspect(cur.(*ast.FuncLit).Body, func(sub ast.Node) bool {
-				if id, ok := sub.(*ast.Ident); ok {
-					ctx.add(id.Name)
-				}
-				return true
-			})
-		},
-		reflect.TypeOf((*ast.CallExpr)(nil)): walkCallOwnershipTransfer,
-	}
-})
-
-func walkCallOwnershipTransfer(cur ast.Expr, ctx *ownershipTransferCtx) {
-	x, ok := cur.(*ast.CallExpr)
-	if !ok {
-		return
-	}
-	callee := exprName(x.Fun)
-	if isWrapperConstructorCallee(callee) {
-		for _, arg := range x.Args {
-			ctx.walk(arg)
-		}
-		return
-	}
-	if ctx.helpers != nil && len(ctx.helpers.transfersParam) > 0 {
-		for idx, arg := range x.Args {
-			if calleeMatchesHelperParam(callee, idx, ctx.helpers.transfersParam) {
-				ctx.walk(arg)
-			}
-		}
-	}
-}
-
-// collectOwnershipTransferIdents extracts resource variable names whose ownership is genuinely
-// aliased or transferred by expression e (direct ref, composite wrapper, closure, or transfer helper),
-// avoiding false propagation through arbitrary non-wrapping function calls or error variables.
-func collectOwnershipTransferIdents(e ast.Expr, helpers *pkgHelperFacts) []string {
-	if e == nil {
-		return nil
-	}
-	seen := make(map[string]bool)
-	var out []string
-	handlers := getOwnershipTransferHandlers()
-	ctx := &ownershipTransferCtx{
-		helpers: helpers,
-		add: func(nm string) {
-			if nm == "" || nm == "_" || nm == "nil" || seen[nm] {
-				return
-			}
-			seen[nm] = true
-			out = append(out, nm)
-		},
-	}
-	ctx.walk = func(cur ast.Expr) {
-		if cur == nil {
-			return
-		}
-		if h := handlers[reflect.TypeOf(cur)]; h != nil {
-			h(cur, ctx)
-		}
-	}
-	ctx.walk(e)
-	return out
 }
 
 type refSymbolWalker struct {
@@ -310,7 +170,7 @@ var getRefSymbolExprHandlers = sync.OnceValue(func() map[reflect.Type]func(ast.E
 		reflect.TypeOf((*ast.Ident)(nil)): func(e ast.Expr, w *refSymbolWalker) { w.add(e.(*ast.Ident).Name) },
 		reflect.TypeOf((*ast.SelectorExpr)(nil)): func(e ast.Expr, w *refSymbolWalker) {
 			x := e.(*ast.SelectorExpr)
-			if full := exprName(x); full != "" {
+			if full := astcore.ExprName(x); full != "" {
 				w.add(full)
 			}
 			if x.Sel != nil && x.Sel.Name != "" {

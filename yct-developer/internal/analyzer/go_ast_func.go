@@ -7,6 +7,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/astcore"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/design"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/gotypes"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
@@ -16,7 +19,7 @@ type funcAuditPkgContext struct {
 	ifaceNames         map[string]bool
 	varNames           map[string]bool
 	smallConstSlices   map[string]bool
-	helpers            pkgHelperFacts
+	helpers            gotypes.PkgHelperFacts
 	fixedGlobalArrays  map[string]token.Pos
 	writtenFixedArrays map[string]bool
 }
@@ -50,12 +53,12 @@ func analyzeFuncDecl(
 	}
 
 	complexityName := ""
-	if res.functionComplexity != nil {
-		complexityName = complexitySymbol(fn)
+	if res.HasFunctionComplexity() {
+		complexityName = astcore.ComplexitySymbol(fn)
 	}
 	if fn.Body == nil {
 		if complexityName != "" {
-			res.functionComplexity[complexityName] = append(res.functionComplexity[complexityName], nil)
+			res.RecordFunctionComplexity(complexityName, nil)
 		}
 		return
 	}
@@ -79,7 +82,7 @@ func checkFuncPrologue(file *ast.File, fn *ast.FuncDecl, res *FileAnalysis, inpu
 		return
 	}
 	fnName := fn.Name.Name
-	checkFuncSignatureAndPrecision(input.filePath, file, fn, input.rt, input.addTag, input.addFinding)
+	design.CheckFuncSignatureAndPrecision(input.filePath, file, fn, input.rt, input.addTag, input.addFinding)
 	if fn.Recv == nil && fnName == "init" && fn.Body != nil && len(fn.Body.List) > 0 {
 		input.addTag("singleton")
 		input.addFinding(policy.RuleSingletonAntiPattern, fn.Pos(), fnName,
@@ -115,7 +118,7 @@ func checkFuncFieldList(
 				"sync.Mutex/RWMutex passed or received by value copies lock state; pass a pointer instead",
 				"high")
 		}
-		tName := exprName(field.Type)
+		tName := astcore.ExprName(field.Type)
 		tLow := strings.ToLower(tName)
 		if strings.HasSuffix(tName, ".Tx") || tName == "Tx" || tName == "*Tx" || (strings.HasSuffix(tName, "Tx") && strings.Contains(tLow, "sql")) {
 			res.HasSQLTx = true
@@ -147,7 +150,7 @@ func recordFuncComplexityFinding(
 	cc := ComputeGoCyclomatic(fn.Body)
 	overLong, tooDeep, tooComplex := span > th.MaxFuncLines, depth > th.MaxNestingDepth, cc >= th.MaxCyclomaticComplexity
 	if complexityName != "" {
-		res.functionComplexity[complexityName] = append(res.functionComplexity[complexityName], &ComplexityMeasures{
+		res.RecordFunctionComplexity(complexityName, &ComplexityMeasures{
 			Span: span, Depth: depth, Cyclomatic: cc,
 			Overlong: overLong, TooDeep: tooDeep, TooComplex: tooComplex,
 			SpanThreshold: th.MaxFuncLines, DepthThreshold: th.MaxNestingDepth, CyclomaticThreshold: th.MaxCyclomaticComplexity,
@@ -165,7 +168,7 @@ func recordFuncComplexityFinding(
 	if len(rawMessages) > 1 {
 		res.Findings[len(res.Findings)-1].RawMessages = rawMessages
 	}
-	res.Findings[len(res.Findings)-1].complexitySymbol = complexityName
+	res.Findings[len(res.Findings)-1].SetComplexitySymbol(complexityName)
 }
 
 func buildComplexityReasons(fnName string, span, depth, cc int, th policy.StructuralThresholds) ([]string, []string) {
@@ -203,17 +206,17 @@ func newFuncAuditVisitor(
 			mathRandAlias:    input.mathRandAlias,
 			cryptoRandAlias:  input.cryptoRandAlias,
 			modernGoTimerGC:  input.modernGoTimerGC,
-			hasLimitReader:   bodyMentionsLimitReader(fn.Body),
+			hasLimitReader:   astcore.BodyMentionsLimitReader(fn.Body),
 			parentHasStopper: blockHasShutdownOrCancel(fn.Body),
 		},
 		visitorAliases: visitorAliases{
 			constStrVars:       collectSafeFnStrVars(fn.Body, input.pkg.constStrs, input.pkg.staticMaps),
-			staticMapVars:      copyBoolMap(input.pkg.staticMaps),
-			smallConstSlices:   copyBoolMap(input.pkg.smallConstSlices),
+			staticMapVars:      astcore.CopyBoolMap(input.pkg.staticMaps),
+			smallConstSlices:   astcore.CopyBoolMap(input.pkg.smallConstSlices),
 			batchResultVars:    batchResultVars,
 			pkgVarNames:        input.pkg.varNames,
 			pkgHelpers:         input.pkg.helpers,
-			txRollbackHelpers:  input.pkg.helpers.txRollback,
+			txRollbackHelpers:  input.pkg.helpers.TxRollback,
 			fixedGlobalArrays:  input.pkg.fixedGlobalArrays,
 			writtenFixedArrays: input.pkg.writtenFixedArrays,
 		},
@@ -267,7 +270,7 @@ func reportFuncPostWalkFindings(
 	if res.IsTest {
 		return
 	}
-	sym := complexitySymbol(fn)
+	sym := astcore.ComplexitySymbol(fn)
 	if sym == "" {
 		sym = fnName
 	}
@@ -282,7 +285,7 @@ func reportFuncPostWalkFindings(
 		for i, r := range v.resources {
 			origins[i] = ResourceOriginSpec{Pos: r.pos, Name: r.name}
 		}
-		helpers := v.pkgHelpers.resourceHelpers
+		helpers := v.pkgHelpers.ResourceHelpers
 		if len(helpers.ClosesParamFields) == 0 && len(helpers.ErrChecksParamFields) == 0 && len(helpers.TransfersParamFields) == 0 {
 			helpers = CollectFileResourceHelperSummary(file, nil)
 		}

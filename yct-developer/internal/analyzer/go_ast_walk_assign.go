@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"strings"
 
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/astcore"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
@@ -30,7 +31,7 @@ func walkAuditValueSpec(v *funcAuditVisitor, vs *ast.ValueSpec) {
 
 func recordAuditValueSpecVar(v *funcAuditVisitor, nm string, val ast.Expr) {
 	if nm != "" && nm != "_" && !isErrorIdentName(nm) {
-		for _, srcID := range collectOwnershipTransferIdents(val, &v.pkgHelpers) {
+		for _, srcID := range astcore.CollectOwnershipTransferIdents(val, v.pkgHelpers.TransfersParam) {
 			if srcID != nm {
 				v.resourceAliases[nm] = append(v.resourceAliases[nm], srcID)
 			}
@@ -39,10 +40,10 @@ func recordAuditValueSpecVar(v *funcAuditVisitor, nm string, val ast.Expr) {
 			v.directBodyAliases[nm] = append(v.directBodyAliases[nm], srcID)
 		}
 	}
-	if isStaticStringExpr(val, v.constStrVars, v.staticMapVars) {
+	if astcore.IsStaticStringExpr(val, v.constStrVars, v.staticMapVars) {
 		v.constStrVars[nm] = true
 	}
-	if isStaticStringMapExpr(val) {
+	if astcore.IsStaticStringMapExpr(val) {
 		v.staticMapVars[nm] = true
 	}
 	if isSmallConstSliceLit(val) {
@@ -82,7 +83,7 @@ func recordAuditAssignOwnershipAliases(v *funcAuditVisitor, node *ast.AssignStmt
 	if lhsOwner == "" || lhsOwner == "_" || isErrorIdentName(lhsOwner) || isMultiErrSlot {
 		return
 	}
-	for _, srcID := range collectOwnershipTransferIdents(rhs, &v.pkgHelpers) {
+	for _, srcID := range astcore.CollectOwnershipTransferIdents(rhs, v.pkgHelpers.TransfersParam) {
 		if srcID != lhsOwner {
 			v.resourceAliases[lhsOwner] = append(v.resourceAliases[lhsOwner], srcID)
 		}
@@ -107,14 +108,14 @@ func updateAuditAssignStringAndMapState(v *funcAuditVisitor, tok token.Token, lh
 		return
 	}
 	if tok == token.ADD_ASSIGN {
-		if !isStaticStringExpr(rhs, v.constStrVars, v.staticMapVars) {
+		if !astcore.IsStaticStringExpr(rhs, v.constStrVars, v.staticMapVars) {
 			delete(v.constStrVars, lhsName)
 			v.taintedSQLVars[lhsName] = true
 		}
 	} else {
 		classifyAuditAssignedStringRHS(v, lhsName, rhs)
 	}
-	if isStaticStringMapExpr(rhs) {
+	if astcore.IsStaticStringMapExpr(rhs) {
 		v.staticMapVars[lhsName] = true
 	}
 	if isSmallConstSliceLit(rhs) {
@@ -125,7 +126,7 @@ func updateAuditAssignStringAndMapState(v *funcAuditVisitor, tok token.Token, lh
 }
 
 func classifyAuditAssignedStringRHS(v *funcAuditVisitor, lhsName string, rhs ast.Expr) {
-	if isStaticStringExpr(rhs, v.constStrVars, v.staticMapVars) {
+	if astcore.IsStaticStringExpr(rhs, v.constStrVars, v.staticMapVars) {
 		if !v.taintedSQLVars[lhsName] {
 			v.constStrVars[lhsName] = true
 		}
@@ -140,7 +141,7 @@ func classifyAuditAssignedStringRHS(v *funcAuditVisitor, lhsName string, rhs ast
 }
 
 func inspectAuditAssignCallRHS(v *funcAuditVisitor, node *ast.AssignStmt, call *ast.CallExpr, lhsName string) {
-	callee := exprName(call.Fun)
+	callee := astcore.ExprName(call.Fun)
 	hasNamedLHS := lhsName != "" && lhsName != "_"
 	if hasNamedLHS && strings.HasSuffix(callee, ".SendBatch") {
 		v.batchResultVars[lhsName] = true
@@ -163,7 +164,7 @@ func inspectAuditAssignCallRHS(v *funcAuditVisitor, node *ast.AssignStmt, call *
 }
 
 func isTrackableSQLRowsAssign(v *funcAuditVisitor, lhsLen int, callee string, argLen int) bool {
-	return lhsLen >= 2 && isSQLQueryCallWithArgs(callee, argLen) && !isBatchResultsCall(callee, argLen, v.batchResultVars)
+	return lhsLen >= 2 && astcore.IsSQLQueryCallWithArgs(callee, argLen) && !isBatchResultsCall(callee, argLen, v.batchResultVars)
 }
 
 func walkAuditIncDecStmt(v *funcAuditVisitor, node *ast.IncDecStmt) {

@@ -4,6 +4,9 @@ import (
 	"go/ast"
 	"go/token"
 	"strings"
+
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/astcore"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/design"
 )
 
 func isCleanupVarName(name string) bool {
@@ -11,7 +14,7 @@ func isCleanupVarName(name string) bool {
 	if low == "" || low == "_" {
 		return false
 	}
-	return containsAnySub(low, "rel", "release", "cleanup", "clean", "close", "shutdown", "stop", "teardown", "cancel")
+	return astcore.ContainsAnySub(low, "rel", "release", "cleanup", "clean", "close", "shutdown", "stop", "teardown", "cancel")
 }
 
 func funcReturnsTxType(ft *ast.FuncType) bool {
@@ -19,7 +22,7 @@ func funcReturnsTxType(ft *ast.FuncType) bool {
 		return false
 	}
 	for _, r := range ft.Results.List {
-		n := strings.ToLower(exprName(r.Type))
+		n := strings.ToLower(astcore.ExprName(r.Type))
 		if strings.HasSuffix(n, ".tx") || n == "tx" {
 			return true
 		}
@@ -52,7 +55,7 @@ func callsWaitGroupAdd(body *ast.BlockStmt) bool {
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		if call, ok := n.(*ast.CallExpr); ok {
-			callee := exprName(call.Fun)
+			callee := astcore.ExprName(call.Fun)
 			if strings.HasSuffix(callee, ".Add") && strings.Contains(strings.ToLower(callee), "wg") {
 				found = true
 				return false
@@ -61,17 +64,6 @@ func callsWaitGroupAdd(body *ast.BlockStmt) bool {
 		return true
 	})
 	return found
-}
-
-func compositeHasKey(cl *ast.CompositeLit, key string) bool {
-	for _, elt := range cl.Elts {
-		if kv, ok := elt.(*ast.KeyValueExpr); ok {
-			if id, ok := kv.Key.(*ast.Ident); ok && id.Name == key {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 var highRiskIgnoredCallees = []string{
@@ -90,7 +82,7 @@ func isIgnoredHighRiskAssign(lhs []ast.Expr, callee string) bool {
 	}
 	low := strings.ToLower(callee)
 	// Skip builder/buffer writes which never return real errors in practice.
-	if strings.HasPrefix(low, "fmt.") || containsAnySub(low, "buf.", "sb.", "builder.") {
+	if strings.HasPrefix(low, "fmt.") || astcore.ContainsAnySub(low, "buf.", "sb.", "builder.") {
 		return false
 	}
 	for _, suf := range highRiskIgnoredCallees {
@@ -108,69 +100,12 @@ func isHTTPDoOrGet(callee string, lhsLen int) bool {
 	return callee == "http.Get" || callee == "http.Post" || callee == "http.PostForm" || strings.HasSuffix(callee, ".Do")
 }
 
-func isURLQueryLike(callee string, argCount int) bool {
-	low := strings.ToLower(callee)
-	if strings.Contains(low, ".url.query") || strings.HasPrefix(low, "url.") || callee == "u.Query" || strings.HasSuffix(low, "url.query") {
-		return true
-	}
-	return strings.HasSuffix(callee, ".Query") && argCount == 0
-}
-
-func isSQLQueryCall(callee string) bool {
-	if strings.Contains(strings.ToLower(callee), ".url.query") {
-		return false
-	}
-	return strings.HasSuffix(callee, ".Query") || strings.HasSuffix(callee, ".QueryContext")
-}
-
-func isSQLQueryCallWithArgs(callee string, argCount int) bool {
-	if isURLQueryLike(callee, argCount) {
-		return false
-	}
-	return strings.HasSuffix(callee, ".Query") || strings.HasSuffix(callee, ".QueryContext")
-}
-
-func isSQLCall(callee string) bool {
-	return isSQLQueryCall(callee) ||
-		strings.HasSuffix(callee, ".QueryRow") ||
-		strings.HasSuffix(callee, ".QueryRowContext") ||
-		strings.HasSuffix(callee, ".Exec") ||
-		strings.HasSuffix(callee, ".ExecContext")
-}
-
-// IsSQLCallWithArgs classifies an AST call shape. The caller defines any receiver constraints.
-func IsSQLCallWithArgs(callee string, argCount int) bool {
-	if isURLQueryLike(callee, argCount) {
-		return false
-	}
-	return isSQLQueryCallWithArgs(callee, argCount) ||
-		strings.HasSuffix(callee, ".QueryRow") ||
-		strings.HasSuffix(callee, ".QueryRowContext") ||
-		strings.HasSuffix(callee, ".Exec") ||
-		strings.HasSuffix(callee, ".ExecContext")
-}
-
-var blockingIOExactCallees = map[string]bool{
-	"os.ReadFile":  true,
-	"os.WriteFile": true,
-	"os.Open":      true,
-	"os.Create":    true,
-	"time.Sleep":   true,
-}
-
-func isBlockingIOCall(callee string) bool {
-	if blockingIOExactCallees[callee] || isSQLCall(callee) || strings.HasPrefix(callee, "exec.Command") {
-		return true
-	}
-	return strings.HasSuffix(callee, ".RoundTrip") || strings.HasSuffix(callee, ".Do")
-}
-
 func constructorReturnedInterface(ft *ast.FuncType, pkgIfaces map[string]bool) string {
 	if ft == nil || ft.Results == nil {
 		return ""
 	}
 	for _, r := range ft.Results.List {
-		tName := exprName(r.Type)
+		tName := astcore.ExprName(r.Type)
 		if tName != "error" && tName != "any" && tName != "" && pkgIfaces[tName] {
 			return tName
 		}
@@ -190,7 +125,7 @@ func bodyUsesSyncOnce(body *ast.BlockStmt) bool {
 			return false
 		}
 		if sel.Sel.Name == "Do" {
-			rx := strings.ToLower(exprName(sel.X))
+			rx := strings.ToLower(astcore.ExprName(sel.X))
 			if rx == "once" || strings.HasSuffix(rx, "once") {
 				found = true
 				return false
@@ -207,9 +142,9 @@ func nilCheckTargetIdent(cond ast.Expr, pkgVars map[string]bool) string {
 		return ""
 	}
 	var cand string
-	if id, ok := bin.X.(*ast.Ident); ok && isNilIdent(bin.Y) {
+	if id, ok := bin.X.(*ast.Ident); ok && astcore.IsNilIdent(bin.Y) {
 		cand = id.Name
-	} else if id, ok := bin.Y.(*ast.Ident); ok && isNilIdent(bin.X) {
+	} else if id, ok := bin.Y.(*ast.Ident); ok && astcore.IsNilIdent(bin.X) {
 		cand = id.Name
 	}
 	if cand == "" || !pkgVars[cand] {
@@ -246,11 +181,6 @@ func nilCheckAssignsPkgVar(cond ast.Expr, body *ast.BlockStmt, pkgVars map[strin
 	return ""
 }
 
-func isNilIdent(e ast.Expr) bool {
-	id, ok := e.(*ast.Ident)
-	return ok && id.Name == "nil"
-}
-
 func countSubstantialSwitchCases(body *ast.BlockStmt) int {
 	if body == nil {
 		return 0
@@ -261,7 +191,7 @@ func countSubstantialSwitchCases(body *ast.BlockStmt) int {
 		if !ok || len(cc.List) == 0 {
 			continue // skip default clause
 		}
-		if len(cc.Body) >= 2 || (len(cc.Body) == 1 && dispatchStatement(cc.Body[0])) {
+		if len(cc.Body) >= 2 || (len(cc.Body) == 1 && design.DispatchStatement(cc.Body[0])) {
 			cnt++
 		}
 	}
@@ -277,5 +207,5 @@ func isUnimplementedPanicCall(call *ast.CallExpr) bool {
 		return false
 	}
 	low := strings.ToLower(bl.Value)
-	return containsAnySub(low, "not implemented", "unimplemented", "todo")
+	return astcore.ContainsAnySub(low, "not implemented", "unimplemented", "todo")
 }

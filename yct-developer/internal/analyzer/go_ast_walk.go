@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"strconv"
 
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/astcore"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/design"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
@@ -155,8 +157,8 @@ func walkAuditIndexOrSliceExpr(v *funcAuditVisitor, ex ast.Expr) {
 }
 
 func walkAuditBlockStmt(v *funcAuditVisitor, node *ast.BlockStmt) {
-	inspectLockBlockIO(node, v.fnName, v.addTag, v.addFinding, v.res, v.pkgHelpers.ioImports)
-	checkLockBlockSafety(node, v.fnName, v.addTag, v.addFinding, v.res)
+	inspectLockBlockIO(node, v.fnName, v.addTag, v.addFinding, v.res, v.pkgHelpers.IoImports)
+	design.CheckLockBlockSafety(node, v.fnName, v.addTag, v.addFinding, v.res)
 	for _, st := range node.List {
 		walkAuditNode(v, st)
 	}
@@ -268,7 +270,7 @@ func walkAuditCommClause(v *funcAuditVisitor, node *ast.CommClause) {
 
 func walkAuditReturnStmt(v *funcAuditVisitor, node *ast.ReturnStmt) {
 	for _, r := range node.Results {
-		for _, nm := range collectOwnershipTransferIdents(r, &v.pkgHelpers) {
+		for _, nm := range astcore.CollectOwnershipTransferIdents(r, v.pkgHelpers.TransfersParam) {
 			v.returnedNames[nm] = true
 		}
 		if _, isLit := r.(*ast.FuncLit); isLit {
@@ -291,10 +293,10 @@ func walkAuditDeferStmt(v *funcAuditVisitor, node *ast.DeferStmt) {
 				"high")
 		}
 	}
-	recordVisitorResourceCall(v, exprName(node.Call.Fun))
+	recordVisitorResourceCall(v, astcore.ExprName(node.Call.Fun))
 	ast.Inspect(node.Call, func(sub ast.Node) bool {
 		if c, ok := sub.(*ast.CallExpr); ok {
-			recordVisitorResourceCall(v, exprName(c.Fun))
+			recordVisitorResourceCall(v, astcore.ExprName(c.Fun))
 		}
 		return true
 	})
@@ -336,16 +338,16 @@ func walkAuditFuncLit(v *funcAuditVisitor, node *ast.FuncLit) {
 }
 
 func walkAuditCompositeLit(v *funcAuditVisitor, node *ast.CompositeLit) {
-	if exprName(node.Type) == "http.Client" {
+	if astcore.ExprName(node.Type) == "http.Client" {
 		v.res.HasHTTPClient = true
-		if !v.res.IsTest && (!compositeHasKey(node, "Timeout") || compositeHasZeroTimeout(node)) {
+		if !v.res.IsTest && (!astcore.CompositeHasKey(node, "Timeout") || compositeHasZeroTimeout(node)) {
 			v.addTag("http_client")
 			v.addFinding(policy.RuleHTTPNoTimeout, node.Pos(), v.fnName,
 				"http.Client constructed without positive Timeout; set non-zero Timeout to prevent hung connections",
 				"high")
 		}
 	}
-	checkCompositeResilience(node, v.fnName, v.res.IsTest, v.addTag, v.addFinding)
+	design.CheckCompositeResilience(node, v.fnName, v.res.IsTest, v.addTag, v.addFinding)
 	for _, elt := range node.Elts {
 		walkAuditNode(v, elt)
 	}

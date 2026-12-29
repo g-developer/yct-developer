@@ -10,6 +10,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/astcore"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/design"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/goflow"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
@@ -93,7 +96,7 @@ var getCallInspectorRules = sync.OnceValue(func() []callInspectorRule {
 		},
 		{
 			match: func(v *funcAuditVisitor, _ *ast.CallExpr, callee string) bool {
-				return strings.Contains(callee, "Rollback") || strings.HasSuffix(callee, ".Commit") || (v.deferDepth > 0 && calleeMatchesHelperMap(callee, v.txRollbackHelpers))
+				return strings.Contains(callee, "Rollback") || strings.HasSuffix(callee, ".Commit") || (v.deferDepth > 0 && astcore.CalleeMatchesHelperMap(callee, v.txRollbackHelpers))
 			},
 			handle: func(v *funcAuditVisitor, _ *ast.CallExpr, _ string) {
 				v.res.HasSQLTx = true
@@ -109,7 +112,7 @@ var getCallInspectorRules = sync.OnceValue(func() []callInspectorRule {
 		},
 		{
 			match: func(_ *funcAuditVisitor, _ *ast.CallExpr, callee string) bool {
-				return isRowsCollectorHelperCall(callee)
+				return astcore.IsRowsCollectorHelperCall(callee)
 			},
 			handle: func(v *funcAuditVisitor, node *ast.CallExpr, _ string) {
 				v.addTag("sql")
@@ -130,7 +133,7 @@ var getCallInspectorRules = sync.OnceValue(func() []callInspectorRule {
 		},
 		{
 			match: func(v *funcAuditVisitor, node *ast.CallExpr, _ string) bool {
-				return blockingIOCall(node, nil, v.pkgHelpers.ioImports)
+				return goflow.BlockingIOCall(node, nil, v.pkgHelpers.IoImports)
 			},
 			handle: func(v *funcAuditVisitor, _ *ast.CallExpr, callee string) {
 				inspectBlockingIOCallTag(v, callee)
@@ -203,17 +206,17 @@ func dispatchCallInspection(v *funcAuditVisitor, node *ast.CallExpr, callee stri
 }
 
 func inspectVisitorCallExpr(v *funcAuditVisitor, node *ast.CallExpr) {
-	callee := exprName(node.Fun)
+	callee := astcore.ExprName(node.Fun)
 	if callee != "" && v.res != nil {
 		v.res.CalledSymbols = append(v.res.CalledSymbols, callee)
 	}
 	trackTaintedWriterCall(v, node, callee)
 	dispatchCallInspection(v, node, callee)
 	applyHelperFactCallbacks(v, node, callee)
-	checkCallSecurityAndResilience(callSecurityCheckCtx{
-		node: node, callee: callee, fnName: v.fnName, mathRandAlias: v.mathRandAlias,
-		cryptoRandAlias: v.cryptoRandAlias, hasLimitReader: v.hasLimitReader, loopDepth: v.loopDepth,
-		modernGoTimerGC: v.modernGoTimerGC, isTest: v.res.IsTest, addTag: v.addTag, addFinding: v.addFinding,
+	design.CheckCallSecurityAndResilience(design.CallSecurityCheckCtx{
+		Node: node, Callee: callee, FnName: v.fnName, MathRandAlias: v.mathRandAlias,
+		CryptoRandAlias: v.cryptoRandAlias, HasLimitReader: v.hasLimitReader, LoopDepth: v.loopDepth,
+		ModernGoTimerGC: v.modernGoTimerGC, IsTest: v.res.IsTest, AddTag: v.addTag, AddFinding: v.addFinding,
 	})
 	walkAuditNode(v, node.Fun)
 	for _, a := range node.Args {
@@ -226,13 +229,13 @@ func trackTaintedWriterCall(v *funcAuditVisitor, node *ast.CallExpr, callee stri
 		return
 	}
 	rec := strings.TrimSuffix(strings.TrimSuffix(callee, ".WriteString"), ".Write")
-	if rec != "" && len(node.Args) > 0 && !isStaticStringExpr(node.Args[0], v.constStrVars, v.staticMapVars) {
+	if rec != "" && len(node.Args) > 0 && !astcore.IsStaticStringExpr(node.Args[0], v.constStrVars, v.staticMapVars) {
 		v.taintedSQLVars[rec] = true
 	}
 }
 
 func applyHelperFactCallbacks(v *funcAuditVisitor, node *ast.CallExpr, callee string) {
-	if callee == "" || (len(v.pkgHelpers.closesParam) == 0 && len(v.pkgHelpers.errChecksParam) == 0) {
+	if callee == "" || (len(v.pkgHelpers.ClosesParam) == 0 && len(v.pkgHelpers.ErrChecksParam) == 0) {
 		return
 	}
 	for argIdx, arg := range node.Args {
@@ -240,17 +243,17 @@ func applyHelperFactCallbacks(v *funcAuditVisitor, node *ast.CallExpr, callee st
 		if nm == "" {
 			continue
 		}
-		if calleeMatchesHelperParam(callee, argIdx, v.pkgHelpers.closesParam) {
+		if astcore.CalleeMatchesHelperParam(callee, argIdx, v.pkgHelpers.ClosesParam) {
 			v.closedResources[nm] = true
 		}
-		if calleeMatchesHelperParam(callee, argIdx, v.pkgHelpers.errChecksParam) {
+		if astcore.CalleeMatchesHelperParam(callee, argIdx, v.pkgHelpers.ErrChecksParam) {
 			v.errCheckedRows[nm] = true
 		}
 	}
 }
 
 func isContextArgExpr(e ast.Expr) bool {
-	name := strings.ToLower(exprName(e))
+	name := strings.ToLower(astcore.ExprName(e))
 	return name == "ctx" || strings.HasSuffix(name, "ctx") || strings.HasSuffix(name, ".context") || strings.HasPrefix(name, "context.")
 }
 
@@ -259,7 +262,7 @@ func isBuilderStringCall(e ast.Expr, tainted map[string]bool) bool {
 	if !ok {
 		return false
 	}
-	callee := exprName(call.Fun)
+	callee := astcore.ExprName(call.Fun)
 	if callee == "strings.Join" || callee == "fmt.Sprint" || callee == "fmt.Sprintln" {
 		return true
 	}
@@ -293,7 +296,7 @@ func isCompilerASTTypeSwitch(assign ast.Stmt) bool {
 	if !ok {
 		return false
 	}
-	nx := exprName(ta.X)
+	nx := astcore.ExprName(ta.X)
 	return nx == "n" || strings.HasSuffix(nx, "node") || strings.Contains(strings.ToLower(nx), "ast.")
 }
 
@@ -457,7 +460,7 @@ func walkEmbeddedInterfaceElem(
 		walkInterfaceMethodList(nested, pkgIfaces, methods, visited, isConstraint)
 		return
 	}
-	embName := exprName(ft)
+	embName := astcore.ExprName(ft)
 	if embName == "" || embName == "any" {
 		return
 	}

@@ -11,63 +11,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/astcore"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/design"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/gotx"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/gotypes"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
-
-// RelatedLocation links a finding (such as package-wide god_struct_srp) to secondary symbol locations
-// so diff-hunk filtering can detect when a change expands an existing type.
-type RelatedLocation struct {
-	File string `json:"file"`
-	Line int    `json:"line"`
-}
-
-// Finding describes a deterministic static finding emitted by the AST analyzer.
-type Finding struct {
-	RuleID           string            `json:"rule_id"`
-	File             string            `json:"file"`
-	Line             int               `json:"line"`
-	Symbol           string            `json:"symbol,omitempty"`
-	Message          string            `json:"message"`
-	Waived           bool              `json:"waived,omitempty"`
-	WaiveNote        string            `json:"waive_note,omitempty"`
-	Confidence       string            `json:"confidence"` // high | medium
-	RelatedLocations []RelatedLocation `json:"-"`
-	HeldLock         string            `json:"-"`
-	RawMessages      []string          `json:"-"`
-	complexitySymbol string
-}
-
-// FileAnalysis summarizes extracted AST signals, exported symbols, and findings.
-type FileAnalysis struct {
-	File                 string                           `json:"file"`
-	Package              string                           `json:"package"`
-	IsTest               bool                             `json:"is_test"`
-	Classification       FileClassification               `json:"classification,omitempty"`
-	HasConcurrency       bool                             `json:"has_concurrency"`
-	HasMutex             bool                             `json:"has_mutex,omitempty"`
-	HasSQLTx             bool                             `json:"has_sql_tx,omitempty"`
-	HasSQLRead           bool                             `json:"has_sql_read,omitempty"`
-	HasGoroutine         bool                             `json:"has_goroutine,omitempty"`
-	HasDeferInLoop       bool                             `json:"has_defer_in_loop,omitempty"`
-	HasHTTPClient        bool                             `json:"has_http_client,omitempty"`
-	HasFloatMoney        bool                             `json:"has_float_money,omitempty"`
-	HasWeakCrypto        bool                             `json:"has_weak_crypto,omitempty"`
-	HasLayerViolation    bool                             `json:"has_layer_violation,omitempty"`
-	HasSyncOnce          bool                             `json:"has_sync_once,omitempty"`
-	HasFactoryFunc       bool                             `json:"has_factory_func,omitempty"`
-	HasStrategyConstruct bool                             `json:"has_strategy_construct,omitempty"`
-	PatternEvidence      []PatternEvidence                `json:"-"`
-	Imports              []string                         `json:"imports,omitempty"`
-	Tags                 []string                         `json:"tags"`
-	ExportedDecls        []string                         `json:"exported_decls,omitempty"`
-	DeclaredSymbols      []string                         `json:"declared_symbols,omitempty"`
-	DeclaredIfaces       []string                         `json:"declared_ifaces,omitempty"`
-	Functions            []string                         `json:"functions,omitempty"`
-	CalledSymbols        []string                         `json:"called_symbols,omitempty"`
-	ReferencedSymbols    []string                         `json:"referenced_symbols,omitempty"`
-	Findings             []Finding                        `json:"findings,omitempty"`
-	functionComplexity   map[string][]*ComplexityMeasures `json:"-"`
-}
 
 type candidateResource struct {
 	kind string
@@ -94,7 +43,7 @@ type visitorAliases struct {
 	smallConstSlices   map[string]bool
 	batchResultVars    map[string]bool
 	pkgVarNames        map[string]bool
-	pkgHelpers         pkgHelperFacts
+	pkgHelpers         gotypes.PkgHelperFacts
 	txRollbackHelpers  map[string]bool
 	fixedGlobalArrays  map[string]token.Pos
 	writtenFixedArrays map[string]bool
@@ -130,12 +79,6 @@ type funcAuditVisitor struct {
 	visitorResources
 	visitorCallbacks
 	visitorWalkState
-}
-
-type pkgASTFile struct {
-	path string
-	fset *token.FileSet
-	file *ast.File
 }
 
 var stdlibInterfaceMethods = map[string][]string{
@@ -208,21 +151,6 @@ func AnalyzeGoFileInRepo(repoRoot, path string, src []byte, rt policy.RuntimeCon
 	return AnalyzeGoFileWithClassification(repoRoot, path, src, rt, cls)
 }
 
-type goClassPolicy struct {
-	skipParse          bool
-	isTest             bool
-	collectComplexity  bool
-	generatedDeclsOnly bool
-}
-
-var goClassRegistry = map[FileClass]goClassPolicy{
-	FileClassVendored:    {skipParse: true},
-	FileClassMinified:    {skipParse: true},
-	FileClassTestFixture: {isTest: true},
-	FileClassFirstParty:  {collectComplexity: true},
-	FileClassGenerated:   {generatedDeclsOnly: true},
-}
-
 type pendingStructSpec struct {
 	ts *ast.TypeSpec
 	st *ast.StructType
@@ -258,8 +186,8 @@ func AnalyzeGoFileWithResolver(repoRoot, path string, src []byte, rt policy.Runt
 			return FileAnalysis{}, err
 		}
 	}
-	classPolicy := goClassRegistry[cls.Classification]
-	if classPolicy.skipParse {
+	classPolicy := astcore.GoClassRegistry[cls.Classification]
+	if classPolicy.SkipParse {
 		return FileAnalysis{File: path, Classification: cls}, nil
 	}
 	fset := token.NewFileSet()
@@ -270,35 +198,20 @@ func AnalyzeGoFileWithResolver(repoRoot, path string, src []byte, rt policy.Runt
 	res := FileAnalysis{
 		File:           path,
 		Package:        f.Name.Name,
-		IsTest:         classPolicy.isTest || strings.HasSuffix(path, "_test.go"),
+		IsTest:         classPolicy.IsTest || strings.HasSuffix(path, "_test.go"),
 		Classification: cls,
 	}
-	if classPolicy.generatedDeclsOnly {
+	if classPolicy.GeneratedDeclsOnly {
 		collectGeneratedGoDecls(f, &res)
 		return res, nil
 	}
-	if classPolicy.collectComplexity && !res.IsTest && ordinaryGoComplexityScope(f) {
-		res.functionComplexity = make(map[string][]*ComplexityMeasures)
+	if classPolicy.CollectComplexity && !res.IsTest && astcore.OrdinaryGoComplexityScope(f) {
+		res.InitFunctionComplexity()
 	}
 	runFirstPartyGoAudit(firstPartyGoAuditInput{
 		repoRoot: repoRoot, path: path, fset: fset, file: f, rt: rt, txResolver: txResolver, res: &res,
 	})
 	return res, nil
-}
-
-func resolveLayerRelPath(repoRoot, path string) string {
-	layerPath := filepath.ToSlash(path)
-	if repoRoot == "" {
-		return layerPath
-	}
-	absRoot, err1 := filepath.Abs(repoRoot)
-	absFile, err2 := filepath.Abs(path)
-	if err1 == nil && err2 == nil {
-		if rel, relErr := filepath.Rel(absRoot, absFile); relErr == nil && !strings.HasPrefix(rel, "..") {
-			return filepath.ToSlash(rel)
-		}
-	}
-	return layerPath
 }
 
 func collectGeneratedGoDecls(f *ast.File, res *FileAnalysis) {
@@ -344,31 +257,31 @@ type firstPartyGoAuditInput struct {
 
 func runFirstPartyGoAudit(in firstPartyGoAuditInput) {
 	repoRoot, path, fset, f, rt, txResolver, res := in.repoRoot, in.path, in.fset, in.file, in.rt, in.txResolver, in.res
-	layerPath := resolveLayerRelPath(repoRoot, path)
-	lineComments := collectCommentAllows(fset, f)
+	layerPath := astcore.ResolveLayerRelPath(repoRoot, path)
+	lineComments := astcore.CollectCommentAllows(fset, f)
 	tagSet := make(map[string]struct{})
 	addTag := func(tag string) { tagSet[tag] = struct{}{} }
-	addFindingWithRelated := newGoFindingAdder(path, fset, lineComments, res)
+	addFindingWithRelated := astcore.NewGoFindingAdder(path, fset, lineComments, res)
 	addFinding := func(ruleID string, pos token.Pos, sym, msg, conf string) {
 		addFindingWithRelated(ruleID, pos, sym, msg, conf, nil)
 	}
 
-	pkgASTFiles := collectPackageNonTestFilesWithPos(path, fset, f)
-	pkgFiles := extractPackageASTFiles(pkgASTFiles)
+	pkgASTFiles := astcore.CollectPackageNonTestFilesWithPos(path, fset, f)
+	pkgFiles := astcore.ExtractPackageASTFiles(pkgASTFiles)
 	pkgConstStrs, pkgStaticMaps, pkgIfaceNames, pkgVarNames := collectPackageSymbolsFromFiles(path, f, pkgFiles)
-	pkgHelpers := collectPkgHelperFacts(pkgFiles)
-	pkgHelpers.ioImports = GoFileImports(f)
-	pkgMethodCounts, pkgMethodLocs := collectPackageMethodStats(pkgASTFiles)
+	pkgHelpers := gotypes.CollectPkgHelperFacts(pkgFiles)
+	pkgHelpers.IoImports = GoFileImports(f)
+	pkgMethodCounts, pkgMethodLocs := astcore.CollectPackageMethodStats(pkgASTFiles)
 	if txResolver == nil {
-		txResolver = newDefaultDiskTxResolver(repoRoot, path, fset, pkgASTFiles)
+		txResolver = gotx.NewDefaultDiskTxResolver(repoRoot, path, fset, pkgASTFiles)
 	}
 	if !res.IsTest {
-		res.PatternEvidence = collectPatternEvidence(fset, f, pkgFiles)
+		res.PatternEvidence = design.CollectPatternEvidence(fset, f, pkgFiles)
 		for _, ev := range res.PatternEvidence {
 			res.HasStrategyConstruct = res.HasStrategyConstruct || ev.Strategy
 			res.HasFactoryFunc = res.HasFactoryFunc || ev.Factory
 		}
-		res.Imports = checkLayerImports(layerPath, f, rt, addTag, addFinding)
+		res.Imports = design.CheckLayerImports(layerPath, f, rt, addTag, addFinding)
 	}
 	res.ReferencedSymbols = collectReferencedSymbols(f)
 
@@ -387,28 +300,10 @@ func runFirstPartyGoAudit(in firstPartyGoAuditInput) {
 	res.Tags = sortedTagKeys(tagSet)
 }
 
-func newDefaultDiskTxResolver(repoRoot, path string, fset *token.FileSet, pkgASTFiles []pkgASTFile) *TxPackageResolver {
-	root := repoRoot
-	if root == "" {
-		if mr := GoModuleRoot(filepath.Dir(path)); mr != "" {
-			root = mr
-		} else {
-			root = filepath.Dir(path)
-		}
-	}
-	relHint := resolveLayerRelPath(root, path)
-	r := NewTxPackageResolver(NewDiskGoSourceReader(root, nil, nil), relHint)
-	for _, pf := range pkgASTFiles {
-		pfRel := resolveLayerRelPath(root, pf.path)
-		r.SeedFile(pfRel, pf.fset, pf.file)
-	}
-	return r
-}
-
 type fileAuditPkgInput struct {
 	files                                       []*ast.File
 	constStrs, staticMaps, ifaceNames, varNames map[string]bool
-	helpers                                     pkgHelperFacts
+	helpers                                     gotypes.PkgHelperFacts
 }
 
 type fileAuditScratchInput struct {
@@ -451,41 +346,6 @@ func newFileAuditScratch(in fileAuditScratchInput) fileAuditScratch {
 	}
 }
 
-func newGoFindingAdder(
-	path string,
-	fset *token.FileSet,
-	lineComments map[int]policy.InlineAllow,
-	res *FileAnalysis,
-) func(string, token.Pos, string, string, string, []RelatedLocation) {
-	normPath := filepath.ToSlash(path)
-	return func(ruleID string, pos token.Pos, sym, msg, conf string, related []RelatedLocation) {
-		line := fset.Position(pos).Line
-		finding := Finding{
-			RuleID: ruleID, File: normPath, Line: line, Symbol: sym, Message: msg, Confidence: conf, RelatedLocations: related,
-		}
-		if allow, ok := lineComments[line]; ok && allow.RuleID == ruleID {
-			finding.Waived, finding.WaiveNote = true, allow.Reason
-		} else if allow, ok := lineComments[line-1]; ok && allow.RuleID == ruleID {
-			finding.Waived, finding.WaiveNote = true, allow.Reason
-		}
-		markAnalysisRuleFlags(ruleID, res)
-		res.Findings = append(res.Findings, finding)
-	}
-}
-
-func markAnalysisRuleFlags(ruleID string, res *FileAnalysis) {
-	switch ruleID {
-	case policy.RuleFloatForMoneyRisk:
-		res.HasFloatMoney = true
-	case policy.RuleDependencyLayerRisk:
-		res.HasLayerViolation = true
-	case policy.RuleWeakCryptoRand, policy.RuleHardcodedFallbackSecret:
-		res.HasWeakCrypto = true
-	case policy.RuleHTTPNoTimeout:
-		res.HasHTTPClient = true
-	}
-}
-
 func inspectFileDecl(fset *token.FileSet, f *ast.File, decl ast.Decl, res *FileAnalysis, sc *fileAuditScratch) {
 	switch d := decl.(type) {
 	case *ast.GenDecl:
@@ -494,7 +354,7 @@ func inspectFileDecl(fset *token.FileSet, f *ast.File, decl ast.Decl, res *FileA
 		fnName := d.Name.Name
 		res.Functions = append(res.Functions, fnName)
 		res.DeclaredSymbols = append(res.DeclaredSymbols, fnName)
-		if recvType := receiverTypeName(d.Recv); recvType != "" {
+		if recvType := astcore.ReceiverTypeName(d.Recv); recvType != "" {
 			res.DeclaredSymbols = append(res.DeclaredSymbols, recvType+"."+fnName)
 			sc.localTypeTouched[recvType] = true
 			if _, exists := sc.typeDeclPos[recvType]; !exists {
@@ -594,26 +454,26 @@ func shouldFlagMutableGlobalVar(nameIdent *ast.Ident, typ, rhs ast.Expr, sc *fil
 }
 
 func finalizeFileAudit(
-	pkgASTFiles []pkgASTFile,
+	pkgASTFiles []astcore.PkgASTFile,
 	pkgMethodCounts map[string]int,
 	pkgMethodLocs map[string][]RelatedLocation,
 	sc *fileAuditScratch,
 	res *FileAnalysis,
 	addFindingWithRelated func(string, token.Pos, string, string, string, []RelatedLocation),
 ) {
-	if len(res.functionComplexity) != 0 {
+	if res.FunctionComplexityLen() != 0 {
 		for _, sibling := range pkgASTFiles[1:] {
-			excludeSiblingComplexitySymbols(res.functionComplexity, sibling.file)
+			excludeSiblingComplexitySymbols(res, sibling.File)
 		}
 	}
 	if res.IsTest {
 		return
 	}
 	for _, ps := range sc.pendingStructs {
-		checkStructCohesionAndMoneyFloat(structCohesionCheckInput{
-			filePath: sc.layerPath, fset: sc.fset, ts: ps.ts, st: ps.st,
-			methodCount: pkgMethodCounts[ps.ts.Name.Name], rt: sc.rt,
-			addTag: sc.auditInput.addTag, addFindingWithRelated: addFindingWithRelated,
+		design.CheckStructCohesionAndMoneyFloat(design.StructCohesionCheckInput{
+			FilePath: sc.layerPath, Fset: sc.fset, Ts: ps.ts, St: ps.st,
+			MethodCount: pkgMethodCounts[ps.ts.Name.Name], Rt: sc.rt,
+			AddTag: sc.auditInput.addTag, AddFindingWithRelated: addFindingWithRelated,
 		})
 	}
 	maxMethods := sc.rt.EffectiveThresholds().MaxTypeMethods
@@ -625,18 +485,18 @@ func finalizeFileAudit(
 				"medium", pkgMethodLocs[typeName])
 		}
 	}
-	checkSemanticFilePatternsWithHelpers(semanticFileAuditInput{
-		path: sc.layerPath, fset: sc.fset, file: pkgASTFiles[0].file, rt: sc.rt,
-		txResolver: sc.auditInput.txResolver,
-		pkgHelpers: sc.auditInput.pkg.helpers, addTag: sc.auditInput.addTag, addFinding: sc.auditInput.addFinding,
+	gotypes.CheckSemanticFilePatternsWithHelpers(gotypes.SemanticFileAuditInput{
+		Path: sc.layerPath, Fset: sc.fset, File: pkgASTFiles[0].File, Rt: sc.rt,
+		TxResolver: sc.auditInput.txResolver,
+		PkgHelpers: sc.auditInput.pkg.helpers, AddTag: sc.auditInput.addTag, AddFinding: sc.auditInput.addFinding,
 	})
 }
 
-func excludeSiblingComplexitySymbols(compMap map[string][]*ComplexityMeasures, siblingFile *ast.File) {
+func excludeSiblingComplexitySymbols(res *FileAnalysis, siblingFile *ast.File) {
 	for _, decl := range siblingFile.Decls {
 		if fn, ok := decl.(*ast.FuncDecl); ok {
 			// 其他文件的当前内容只能排除已发现的同名声明。
-			delete(compMap, complexitySymbol(fn))
+			res.ExcludeFunctionComplexity(astcore.ComplexitySymbol(fn))
 		}
 	}
 }
@@ -648,16 +508,4 @@ func sortedTagKeys(tagSet map[string]struct{}) []string {
 	}
 	sort.Strings(tags)
 	return tags
-}
-
-func collectCommentAllows(fset *token.FileSet, f *ast.File) map[int]policy.InlineAllow {
-	out := make(map[int]policy.InlineAllow)
-	for _, cg := range f.Comments {
-		for _, c := range cg.List {
-			if allow, ok := policy.ParseInlineAllow(c.Text); ok {
-				out[fset.Position(c.Pos()).Line] = allow
-			}
-		}
-	}
-	return out
 }

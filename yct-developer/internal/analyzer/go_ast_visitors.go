@@ -5,6 +5,8 @@ import (
 	"go/token"
 	"strings"
 
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/astcore"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/analyzer/goflow"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 )
 
@@ -33,7 +35,7 @@ func isNodeShutdownOrCancel(n ast.Node) bool {
 	case *ast.UnaryExpr:
 		return x.Op == token.ARROW
 	case *ast.CallExpr:
-		cn := strings.ToLower(exprName(x.Fun))
+		cn := strings.ToLower(astcore.ExprName(x.Fun))
 		return strings.HasSuffix(cn, ".shutdown") || strings.HasSuffix(cn, ".close") ||
 			strings.Contains(cn, "cancel") || strings.HasSuffix(cn, ".wait") ||
 			strings.Contains(cn, "signal.notify")
@@ -104,7 +106,7 @@ func inspectGoroutineStopNode(n ast.Node, found, hasListenSend *bool) bool {
 }
 
 func inspectGoroutineCallStop(x *ast.CallExpr, found, hasListenSend *bool) bool {
-	callee := exprName(x.Fun)
+	callee := astcore.ExprName(x.Fun)
 	cLow := strings.ToLower(callee)
 	if callee == "close" && len(x.Args) == 1 && exprMentionsStopSignal(x.Args[0]) {
 		*found = true
@@ -153,8 +155,8 @@ func forCondChecksDoneOrCancel(cond ast.Expr) bool {
 	if cond == nil {
 		return false
 	}
-	low := strings.ToLower(exprTextApprox(cond))
-	return containsAnySub(low, "err()", "done", "stop", "quit", "cancel")
+	low := strings.ToLower(astcore.ExprTextApprox(cond))
+	return astcore.ContainsAnySub(low, "err()", "done", "stop", "quit", "cancel")
 }
 
 func exprMentionsStopSignal(n ast.Node) bool {
@@ -210,7 +212,7 @@ func inspectLockBlockIO(
 func (ctx *lockBlockIOCtx) stepStmt(stmt ast.Stmt) {
 	if es, ok := stmt.(*ast.ExprStmt); ok {
 		if call, ok := es.X.(*ast.CallExpr); ok {
-			callee := exprName(call.Fun)
+			callee := astcore.ExprName(call.Fun)
 			if strings.HasSuffix(callee, ".Lock") || strings.HasSuffix(callee, ".RLock") {
 				ctx.addTag("mutex")
 				ctx.res.HasConcurrency, ctx.res.HasMutex = true, true
@@ -229,114 +231,19 @@ func (ctx *lockBlockIOCtx) stepStmt(stmt ast.Stmt) {
 	}
 	ast.Inspect(stmt, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
-		if ok && blockingIOCall(call, nil, ctx.imports) {
+		if ok && goflow.BlockingIOCall(call, nil, ctx.imports) {
 			ctx.addFinding(policy.RuleIOInsideLock, call.Pos(), ctx.fnName,
-				"blocking I/O call "+exprName(call.Fun)+" executed while holding lock "+ctx.lockVar+" in "+ctx.fnName,
+				"blocking I/O call "+astcore.ExprName(call.Fun)+" executed while holding lock "+ctx.lockVar+" in "+ctx.fnName,
 				"medium")
 		}
 		return true
 	})
 }
 
-func exprName(e ast.Expr) string {
-	switch x := e.(type) {
-	case *ast.Ident:
-		return x.Name
-	case *ast.StarExpr:
-		return "*" + exprName(x.X)
-	case *ast.SelectorExpr:
-		prefix := exprName(x.X)
-		if prefix == "" {
-			return x.Sel.Name
-		}
-		return prefix + "." + x.Sel.Name
-	default:
-		return exprIndexedOrCallName(e)
-	}
-}
-
-func exprIndexedOrCallName(e ast.Expr) string {
-	switch x := e.(type) {
-	case *ast.IndexExpr:
-		return exprName(x.X)
-	case *ast.IndexListExpr:
-		return exprName(x.X)
-	case *ast.CallExpr:
-		return exprName(x.Fun)
-	}
-	return ""
-}
-
-type staticStringCallHandler func(*ast.CallExpr, map[string]bool, map[string]bool, func(ast.Expr, map[string]bool, map[string]bool) bool) bool
-
-var staticStringCallHandlers = map[string]staticStringCallHandler{
-	"strconv.Itoa": func(x *ast.CallExpr, constVars, _ map[string]bool, _ func(ast.Expr, map[string]bool, map[string]bool) bool) bool {
-		return len(x.Args) == 1 && constVars[exprTextApprox(x.Args[0])]
-	},
-	"fmt.Sprintf": func(x *ast.CallExpr, constVars, staticMaps map[string]bool, checkStatic func(ast.Expr, map[string]bool, map[string]bool) bool) bool {
-		if len(x.Args) == 0 {
-			return false
-		}
-		for _, arg := range x.Args {
-			if !checkStatic(arg, constStrVarsNilSafe(constVars), staticMaps) {
-				return false
-			}
-		}
-		return true
-	},
-	"strings.Join": func(x *ast.CallExpr, constVars, staticMaps map[string]bool, checkStatic func(ast.Expr, map[string]bool, map[string]bool) bool) bool {
-		if len(x.Args) != 2 || !checkStatic(x.Args[1], constStrVarsNilSafe(constVars), staticMaps) {
-			return false
-		}
-		cl, ok := x.Args[0].(*ast.CompositeLit)
-		if !ok {
-			return false
-		}
-		for _, elt := range cl.Elts {
-			if !checkStatic(elt, constStrVarsNilSafe(constVars), staticMaps) {
-				return false
-			}
-		}
-		return true
-	},
-}
-
-func isStaticStringExpr(e ast.Expr, constVars, staticMaps map[string]bool) bool {
-	switch x := e.(type) {
-	case *ast.BasicLit:
-		return x.Kind == token.STRING
-	case *ast.Ident:
-		return constVars[x.Name]
-	case *ast.SelectorExpr:
-		return constVars[exprName(x)]
-	case *ast.ParenExpr:
-		return isStaticStringExpr(x.X, constVars, staticMaps)
-	}
-	return isStaticStringCompoundExpr(e, constVars, staticMaps)
-}
-
-func isStaticStringCompoundExpr(e ast.Expr, constVars, staticMaps map[string]bool) bool {
-	switch x := e.(type) {
-	case *ast.IndexExpr:
-		return staticMaps[exprName(x.X)]
-	case *ast.BinaryExpr:
-		return x.Op == token.ADD && isStaticStringExpr(x.X, constVars, staticMaps) && isStaticStringExpr(x.Y, constVars, staticMaps)
-	case *ast.CallExpr:
-		callee := exprName(x.Fun)
-		if strings.HasSuffix(callee, ".Sanitize") {
-			return true
-		}
-		if handler, ok := staticStringCallHandlers[callee]; ok {
-			return handler(x, constVars, staticMaps, isStaticStringExpr)
-		}
-	}
-	return false
-}
-
 // collectSafeFnStrVars marks local string variables whose reaching assignments are all compile-time literals
 // and scalar variables explicitly bounded by an early-return literal whitelist guard in fnBody.
 func collectSafeFnStrVars(fnBody *ast.BlockStmt, pkgConstStrs, pkgStaticMaps map[string]bool) map[string]bool {
-	safe := copyBoolMap(pkgConstStrs)
+	safe := astcore.CopyBoolMap(pkgConstStrs)
 	if fnBody == nil {
 		return safe
 	}
@@ -346,7 +253,7 @@ func collectSafeFnStrVars(fnBody *ast.BlockStmt, pkgConstStrs, pkgStaticMaps map
 }
 
 func splitOrDisjuncts(e ast.Expr) []ast.Expr {
-	cur := unwrapParens(e)
+	cur := astcore.UnwrapParens(e)
 	if bin, ok := cur.(*ast.BinaryExpr); ok && bin.Op == token.LOR {
 		return append(splitOrDisjuncts(bin.X), splitOrDisjuncts(bin.Y)...)
 	}
@@ -372,7 +279,7 @@ func collectStaticAssignVars(fnBody *ast.BlockStmt, safe, pkgStaticMaps map[stri
 	assignSafe := make(map[string]bool)
 	assignUnsafe := make(map[string]bool)
 	for pass := 0; pass < 2; pass++ {
-		merged := copyBoolMap(safe)
+		merged := astcore.CopyBoolMap(safe)
 		for k, v := range assignSafe {
 			if v && !assignUnsafe[k] {
 				merged[k] = true
@@ -401,7 +308,7 @@ func collectStaticAssignPass(fnBody *ast.BlockStmt, merged, pkgStaticMaps, assig
 			if !ok || id.Name == "_" {
 				continue
 			}
-			if isStaticStringExpr(rhs, merged, pkgStaticMaps) {
+			if astcore.IsStaticStringExpr(rhs, merged, pkgStaticMaps) {
 				assignSafe[id.Name] = true
 			} else {
 				assignUnsafe[id.Name] = true
