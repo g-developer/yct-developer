@@ -357,6 +357,9 @@ func (w *sqlFoldWalker) walkBlock(block *ast.BlockStmt, locals map[types.Object]
 }
 
 func (w *sqlFoldWalker) invalidateMutated(mutated map[types.Object]bool, locals map[types.Object]foldedSQLVar) {
+	if locals == nil {
+		return
+	}
 	for obj := range mutated {
 		w.flushVar(obj, locals, nil)
 		locals[obj] = foldedSQLVar{valid: false}
@@ -479,6 +482,9 @@ func (w *sqlFoldWalker) walkCaseBlock(body *ast.BlockStmt, locals map[types.Obje
 }
 
 func (w *sqlFoldWalker) walkDeclStmt(s *ast.DeclStmt, locals map[types.Object]foldedSQLVar, declaredHere map[types.Object]bool) {
+	if s == nil {
+		return
+	}
 	gen, ok := s.Decl.(*ast.GenDecl)
 	if !ok || (gen.Tok != token.VAR && gen.Tok != token.CONST) {
 		return
@@ -496,22 +502,22 @@ func (w *sqlFoldWalker) walkDeclStmt(s *ast.DeclStmt, locals map[types.Object]fo
 				continue
 			}
 			obj := identTypesObject(w.info, name)
-			if obj != nil {
+			if obj != nil && declaredHere != nil {
 				declaredHere[obj] = true
 			}
 			sl, el := w.line(vs)
 			if i >= len(vs.Values) {
-				if isStringTypesObject(obj) {
+				if locals != nil && isStringTypesObject(obj) {
 					locals[obj] = foldedSQLVar{val: "", startLine: sl, endLine: el, valid: true, emitted: true}
 				}
 				continue
 			}
 			raw, okEval := evalGoSQLStringExpr(vs.Values[i], w.info, w.pkgSQL, locals)
-			if okEval && isStringTypesObject(obj) {
+			if locals != nil && okEval && isStringTypesObject(obj) {
 				locals[obj] = foldedSQLVar{val: raw, startLine: sl, endLine: el, valid: true}
 			} else {
 				w.scanExpr(vs.Values[i], locals)
-				if obj != nil {
+				if obj != nil && locals != nil {
 					locals[obj] = foldedSQLVar{valid: false}
 				}
 			}
@@ -520,6 +526,9 @@ func (w *sqlFoldWalker) walkDeclStmt(s *ast.DeclStmt, locals map[types.Object]fo
 }
 
 func (w *sqlFoldWalker) walkAssignStmt(as *ast.AssignStmt, locals map[types.Object]foldedSQLVar, declaredHere map[types.Object]bool) {
+	if as == nil {
+		return
+	}
 	if len(as.Lhs) == 1 && len(as.Rhs) == 1 {
 		lhsID, isID := ast.Unparen(as.Lhs[0]).(*ast.Ident)
 		obj := identTypesObject(w.info, lhsID)
@@ -528,24 +537,26 @@ func (w *sqlFoldWalker) walkAssignStmt(as *ast.AssignStmt, locals map[types.Obje
 			sl, el := w.line(as)
 			if as.Tok == token.ADD_ASSIGN {
 				prev, hasPrev := locals[obj]
-				if rhsOK && hasPrev && prev.valid {
+				if locals != nil && rhsOK && hasPrev && prev.valid {
 					if prev.startLine != 0 {
 						sl = prev.startLine
 					}
 					locals[obj] = foldedSQLVar{val: prev.val + rhsVal, startLine: sl, endLine: el, valid: true}
 					return
 				}
-				if !rhsOK {
+				if !rhsOK || locals == nil {
 					w.scanExpr(as.Rhs[0], locals)
 				}
 				w.flushVar(obj, locals, lhsID)
-				locals[obj] = foldedSQLVar{valid: false}
+				if locals != nil {
+					locals[obj] = foldedSQLVar{valid: false}
+				}
 				return
 			}
-			if as.Tok == token.DEFINE && w.info != nil && w.info.Defs[lhsID] != nil {
+			if as.Tok == token.DEFINE && declaredHere != nil && w.info != nil && w.info.Defs[lhsID] != nil {
 				declaredHere[obj] = true
 			}
-			if rhsOK {
+			if locals != nil && rhsOK {
 				if as.Tok == token.ASSIGN {
 					w.flushVar(obj, locals, lhsID)
 				}
@@ -554,7 +565,9 @@ func (w *sqlFoldWalker) walkAssignStmt(as *ast.AssignStmt, locals map[types.Obje
 			}
 			w.scanExpr(as.Rhs[0], locals)
 			w.flushVar(obj, locals, lhsID)
-			locals[obj] = foldedSQLVar{valid: false}
+			if locals != nil {
+				locals[obj] = foldedSQLVar{valid: false}
+			}
 			return
 		}
 	}
@@ -564,11 +577,13 @@ func (w *sqlFoldWalker) walkAssignStmt(as *ast.AssignStmt, locals map[types.Obje
 	for _, lhs := range as.Lhs {
 		if id, ok := ast.Unparen(lhs).(*ast.Ident); ok && id.Name != "_" {
 			if obj := identTypesObject(w.info, id); obj != nil {
-				if as.Tok == token.DEFINE && w.info != nil && w.info.Defs[id] != nil {
+				if as.Tok == token.DEFINE && declaredHere != nil && w.info != nil && w.info.Defs[id] != nil {
 					declaredHere[obj] = true
 				}
 				w.flushVar(obj, locals, id)
-				locals[obj] = foldedSQLVar{valid: false}
+				if locals != nil {
+					locals[obj] = foldedSQLVar{valid: false}
+				}
 			}
 		}
 	}
@@ -602,7 +617,7 @@ func (w *sqlFoldWalker) scanExpr(expr ast.Node, locals map[types.Object]foldedSQ
 						}
 						w.handledArgs[sqlArg] = true
 						if id, okID := ast.Unparen(sqlArg).(*ast.Ident); okID {
-							if obj := identTypesObject(w.info, id); obj != nil {
+							if obj := identTypesObject(w.info, id); obj != nil && locals != nil {
 								if st, okSt := locals[obj]; okSt && st.valid {
 									st.emitted = true
 									locals[obj] = st
@@ -671,14 +686,16 @@ func inspectGoSQLStrings(fset *token.FileSet, node ast.Node, info *types.Info, p
 		}
 	}
 	switch n := node.(type) {
+	case nil:
+		return
 	case *ast.File:
 		for _, decl := range n.Decls {
 			inspectDecl(decl)
 		}
 	case ast.Decl:
 		inspectDecl(n)
-	default:
-		w.scanExpr(n.(ast.Expr), nil)
+	case ast.Expr:
+		w.scanExpr(n, nil)
 	}
 }
 

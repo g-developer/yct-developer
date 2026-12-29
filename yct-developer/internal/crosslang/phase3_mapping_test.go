@@ -19,7 +19,7 @@ func TestPhase3LegacyComplexityCardsAreDispersed(t *testing.T) {
 	cases := []struct {
 		name, signal, adapter, detail, wantCard string
 	}{
-		{"go-mid", SigArchHighCyclomaticComplexity, "go", "function A has cyclomatic complexity 16 (>=12 threshold)", "card.refactoring.go_consumer_interface_and_package_design"},
+		{"go-mid", SigArchHighCyclomaticComplexity, "go", "function A has cyclomatic complexity 16 (>=12 threshold)", "card.refactoring.dependency_hygiene_and_minimal_surface"},
 		{"ts-mid", SigArchHighCyclomaticComplexity, "typescript", "TS/JS function A has cyclomatic complexity 16 (>=12 threshold)", "card.refactoring.dependency_hygiene_and_minimal_surface"},
 		{"folded", SigArchHighCyclomaticComplexity, "typescript", "function A has cyclomatic complexity 46 [folded arch_overlong_function: function A spans 270 lines]", "card.refactoring.break_god_object_with_guard_tests"},
 		{"branch", SigArchLargeBranchChain, "go", "function A has a 6-branch switch dispatch chain", "card.refactoring.strategy_state_over_branch_chains"},

@@ -196,9 +196,6 @@ func legacyComplexityCard(s HighLevelSignal) string {
 		return "card.refactoring.strategy_state_over_branch_chains"
 	}
 	if value <= 19 {
-		if s.AdapterKind == "go" {
-			return "card.refactoring.go_consumer_interface_and_package_design"
-		}
 		return "card.refactoring.dependency_hygiene_and_minimal_surface"
 	}
 	if value <= 29 {
