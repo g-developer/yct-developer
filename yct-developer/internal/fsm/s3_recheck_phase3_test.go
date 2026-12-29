@@ -19,7 +19,7 @@ func TestS3RecheckRecordsMetricWhenPreparedPackIsNil(t *testing.T) {
 	engine := &Engine{opts: EngineOptions{RepoRoot: repo, TopologyPath: filepath.Join(repo, "missing-topology.json")}}
 	d := &S3Diagnostic{}
 	env := eventbus.EnvelopeV2{Host: eventbus.HostClaude, TouchedFiles: []string{"main.go"}}
-	engine.recheckS3Topology(context.Background(), env, d, time.Now(), nil, policy.RuntimeConfig{}, []s3FileObservation{{name: "main.go", src: []byte("package main\n")}})
+	engine.recheckS3Topology(context.Background(), env, d, time.Now(), nil, policy.RuntimeConfig{}, []s3FileObservation{{Name: "main.go", Src: []byte("package main\n")}})
 	if d.GoViewRecheckMS == nil {
 		t.Fatal("nil prepared pack did not record go_view_recheck_ms")
 	}

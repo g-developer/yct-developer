@@ -1,6 +1,8 @@
 package fsm
 
 import (
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/fsm/evidence"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/fsm/reconcile"
 	"context"
 	"fmt"
 	"os"
@@ -132,7 +134,7 @@ func deliverS4Packed(in s4DeliveryInput) {
 func (h lifecycleHelper) handleS5(ctx context.Context, env eventbus.EnvelopeV2, st *SessionStateV2, snap tokenize.SnapshotV2, out *eventbus.HostOutput, res *ProcessResult) int {
 	e := h.engine
 	ev := evidenceCoordinator{engine: e}
-	versionSpec := resolveSessionVersionSpec(e.store.version)
+	versionSpec := resolveSessionVersionSpec(e.store.RawVersion())
 	hostSpec := resolveHostSpec(env.Host)
 	h.prepareS5TurnCleanup(ctx, env, st, res, versionSpec)
 
@@ -143,7 +145,7 @@ func (h lifecycleHelper) handleS5(ctx context.Context, env eventbus.EnvelopeV2, 
 		return 0
 	}
 	if hostSpec.isDelivery() {
-		code := s3StageRunner{engine: e}.auditDeliveryTree(ctx, env, st, snap, out, res)
+		code := reconcileDelivery(e, ctx, env, st, snap, out, res)
 		st.StopGuard.LastStopDecision = out.Decision
 		return code
 	}
@@ -184,7 +186,7 @@ func (h lifecycleHelper) handleS5(ctx context.Context, env eventbus.EnvelopeV2, 
 	}
 
 	summary := buildS5Summary(s5SummaryInput{
-		opts: e.opts, version: e.store.version, env: env, st: st, res: res,
+		opts: e.opts, version: e.store.RawVersion(), env: env, st: st, res: res,
 		wtSHA: wtSHA, openCount: openCount, tiers: tiers,
 		scanIncomplete: scanIncomplete, rechecks: rechecks, versionSpec: versionSpec,
 	})
@@ -223,7 +225,7 @@ func (h lifecycleHelper) prepareS5TurnCleanup(ctx context.Context, env eventbus.
 	// Always drop unemitted same-turn queue items on Stop so hints NEVER cross turns!
 	st.DropUnemittedTurnInjections()
 	if !versionSpec.useV3Evidence {
-		if err := os.RemoveAll(evidenceCoordinator{engine: h.engine}.preEditDir(st)); err != nil {
+		if err := os.RemoveAll(preEditDir(h.engine, st)); err != nil {
 			res.DeltaSuppressed = "pre_edit_cleanup_failed"
 		}
 	}
@@ -470,7 +472,7 @@ func appendMissingSessionChangePaths(st *SessionStateV2, seen map[string]bool, c
 	for rel := range st.FileFingerprints {
 		addPath(rel)
 	}
-	for _, evidence := range st.v3.evidence {
+	for _, evidence := range st.V3.Evidence {
 		addPath(evidence.File)
 	}
 	for _, row := range st.TrackBObligations(true) {
@@ -494,14 +496,14 @@ func reconcileS5Change(in s5WorktreeContext, ch worktree.DirtyChange, scan *s5Wo
 		return
 	}
 	if in.versionSpec.useV3Evidence {
-		after, raw := e.observeV3(observeV3Input{
-			file: norm, src: src, snap: in.snap, pack: in.pack, observe: in.observeWorkspace,
+		after, raw := newV3Observation(e, evidence.ObserveV3Input{
+			File: norm, Src: src, Snap: in.snap, Pack: in.pack, Observe: in.observeWorkspace,
 		})
 		recordV3Evidence(st, norm, nil, after, raw)
 		if in.observed != nil && in.res.SnapshotLoaded && in.snap.GenerationID != emptyLocalSnapshotGeneration {
 			in.observed[norm] = true
 		}
-		scan.scanIncomplete = scan.scanIncomplete || after.coverageFor("local-syntax") == archfacts.SyntaxInvalid
+		scan.scanIncomplete = scan.scanIncomplete || coverageFor(after, "local-syntax") == archfacts.SyntaxInvalid
 		return
 	}
 	reconcileS5V2File(in, norm, src, scan)
@@ -561,8 +563,8 @@ func reconcileS5V2File(in s5WorktreeContext, norm string, src []byte, scan *s5Wo
 
 func recordS5IntroducedSite(ledger *ruleInstanceLedger, matcher codeTransitionMatcher, site SiteObservationV2) {
 	scope := SiteScopeKey(site)
-	for _, card := range matcher.match(site) {
-		ledger.upsert(ruleInstanceUpsert{
+	for _, card := range matcher.Match(site) {
+		ledger.Upsert(ruleInstanceUpsert{
 			EntityType:       "L1_card",
 			EntityID:         card.CardID,
 			ScopeKey:         scope,
@@ -676,5 +678,57 @@ func resolveAllowDeferredOption(opts EngineOptions, pol policy.Policy) bool {
 		return false
 	default:
 		return pol.Runtime.AllowDeferredStopPass
+	}
+}
+
+func reconcileDelivery(e *Engine, ctx context.Context, env eventbus.EnvelopeV2, st *SessionStateV2, snap tokenize.SnapshotV2, out *eventbus.HostOutput, res *ProcessResult) int {
+	outcome := reconcile.AuditDeliveryTree(ctx, reconcile.DeliveryConfig{
+		RepoRoot:       e.opts.RepoRoot,
+		SnapshotPath:   e.opts.SnapshotPath,
+		StateRoot:      e.opts.StateRoot,
+		RepoRootHash:   e.repoRootHash,
+		SnapshotLoaded: res.SnapshotLoaded,
+	}, env, st, snap, out)
+	if outcome.StagedTreeSHA != "" {
+		res.StagedTreeSHA = outcome.StagedTreeSHA
+	}
+	if outcome.SnapshotLoaded {
+		res.SnapshotLoaded = true
+	}
+	return outcome.ExitCode
+}
+
+func reconcileS5DependentTxFiles(in s5WorktreeContext, depFiles []string, scan *s5WorktreeScanState) {
+	if in.versionSpec.useV3Evidence || len(depFiles) == 0 {
+		return
+	}
+	e, st := in.engine, in.st
+	for _, rel := range depFiles {
+		norm, src, err := crosslang.ReadWorkspaceFile(e.opts.RepoRoot, rel)
+		if err != nil {
+			continue
+		}
+		if isExcludedSourceDir(in.classifier, norm) || in.classifier.ClassifyFile(norm, src).Classification != analyzer.FileClassFirstParty {
+			continue
+		}
+		obs := ExtractFileSitesWithTxResolver(e.opts.StateRoot, e.repoRootHash, norm, src, in.txResolver)
+		if obs.ParseStatus != ParseStatusOK {
+			scan.scanIncomplete = true
+			continue
+		}
+		var prevPtr *FileFingerprintStateV2
+		if prev, ok := st.FileFingerprints[norm]; ok {
+			cp := prev
+			prevPtr = &cp
+		}
+		nextState, delta := ReconcileFileObservation(prevPtr, obs, nil, st.TurnIndex)
+		if prevPtr != nil {
+			reanchorSiteInstances(st, prevPtr.Sites, nextState.Sites)
+		}
+		st.FileFingerprints[norm] = nextState
+		for _, site := range filterTxBoundarySites(delta.Introduced) {
+			recordS5IntroducedSite(in.ledger, in.matcher, site)
+		}
+		resolveObservedSites(st, filterTxBoundarySites(delta.ResolvedSites), "s5_worktree_verified_absent")
 	}
 }

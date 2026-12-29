@@ -181,7 +181,7 @@ func TestPhase3WireShapeComparison(t *testing.T) {
 				t.Fatalf("single blob produced a transition: %+v", next.Sites)
 			}
 			addWireTransitionSites("api.go", &next, &src, nil)
-			found := len(next.Sites) == 1 && next.Sites[0].Fingerprint == wireFingerprintProducer.id
+			found := len(next.Sites) == 1 && next.Sites[0].Fingerprint == wireFingerprintProducer.ID
 			if found != tc.want {
 				t.Fatalf("want wire=%v, sites=%+v", tc.want, next.Sites)
 			}

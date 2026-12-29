@@ -105,14 +105,14 @@ func TestS3BatchReconcilesMissingWitnessAfterEditedFile(t *testing.T) {
 		if err != nil || !found {
 			t.Fatalf("read committed session: found=%t, %v", found, err)
 		}
-		for _, row := range st.v3.evidence {
+		for _, row := range st.V3.Evidence {
 			for _, issue := range row.Topology {
 				if issue.IssueKey == binding.IssueKey && row.File == missing && issue.Resolution != nil && issue.Validity == want {
 					return issue
 				}
 			}
 		}
-		t.Fatalf("expected %s review at %s: %+v; diagnostic: %+v", want, missing, st.v3.evidence, res.S3Diagnostic)
+		t.Fatalf("expected %s review at %s: %+v; diagnostic: %+v", want, missing, st.V3.Evidence, res.S3Diagnostic)
 		return v3TopologyIssue{}
 	}
 	first := observe("edit-only", "valid", missing)

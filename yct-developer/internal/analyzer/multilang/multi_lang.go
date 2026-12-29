@@ -220,7 +220,7 @@ func checkPythonSyntax(parentCtx context.Context, src string) (bool, error) {
 	if parentCtx == nil {
 		parentCtx = context.Background()
 	}
-	ctx, cancel := context.WithTimeout(parentCtx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(parentCtx, 10*time.Second)
 	defer cancel()
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, pyBin, "-c", "import ast, sys; ast.parse(sys.stdin.read())")

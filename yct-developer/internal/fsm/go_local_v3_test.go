@@ -15,8 +15,8 @@ func TestScanGoLockPackageRejectsWorkspaceEscapes(t *testing.T) {
 
 	t.Run("lexical escape", func(t *testing.T) {
 		got := engine.scanGoLockPackage(filepath.Join("..", "outside"), nil)
-		if got.state != archfacts.ExternalUnavailable {
-			t.Fatalf("scanGoLockPackage(lexical escape) state = %v, want %v", got.state, archfacts.ExternalUnavailable)
+		if got.State != archfacts.ExternalUnavailable {
+			t.Fatalf("scanGoLockPackage(lexical escape) state = %v, want %v", got.State, archfacts.ExternalUnavailable)
 		}
 	})
 
@@ -26,8 +26,8 @@ func TestScanGoLockPackageRejectsWorkspaceEscapes(t *testing.T) {
 			t.Skipf("symlink setup unavailable: %v", err)
 		}
 		got := engine.scanGoLockPackage("linked", nil)
-		if got.state != archfacts.ExternalUnavailable {
-			t.Fatalf("scanGoLockPackage(symlink escape) state = %v, want %v", got.state, archfacts.ExternalUnavailable)
+		if got.State != archfacts.ExternalUnavailable {
+			t.Fatalf("scanGoLockPackage(symlink escape) state = %v, want %v", got.State, archfacts.ExternalUnavailable)
 		}
 	})
 }

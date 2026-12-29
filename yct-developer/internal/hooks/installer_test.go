@@ -950,3 +950,41 @@ func TestUninstallBackupLatestAndHostGuards(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateHookBackupSameMillisecondMonotonic(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, ".codex", "hooks.json")
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	orig := []byte(`{"hooks":{}}` + "\n")
+	next := []byte(`{"hooks":{"PreToolUse":[]}}` + "\n")
+	seen := make(map[string]bool)
+	var prev string
+	for i := 0; i < 10; i++ {
+		bak, meta, err := createHookBackupWithMeta(driftLockWriteRequest{
+			target:         target,
+			existed:        true,
+			origBytes:      orig,
+			beforeSHA:      sha256Hex(orig),
+			newBytes:       next,
+			mode:           0o600,
+			backupOriginal: true,
+		})
+		if err != nil {
+			t.Fatalf("backup %d failed: %v", i, err)
+		}
+		if bak == "" || meta == "" || seen[bak] {
+			t.Fatalf("backup %d not unique: bak=%q meta=%q", i, bak, meta)
+		}
+		if prev != "" && bak <= prev {
+			t.Fatalf("backup %d not monotonically ordered: %q <= %q", i, bak, prev)
+		}
+		stamp := strings.TrimPrefix(filepath.Base(bak), filepath.Base(target)+".yct-bak.")
+		if _, err := time.Parse("20060102T150405.000Z", stamp); err != nil {
+			t.Fatalf("backup %d timestamp %q invalid: %v", i, stamp, err)
+		}
+		seen[bak] = true
+		prev = bak
+	}
+}

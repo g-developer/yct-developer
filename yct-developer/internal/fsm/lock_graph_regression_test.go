@@ -11,6 +11,7 @@ import (
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/archfacts"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/fsm/evidence"
 )
 
 func TestTruncatedLockGraphKeepsOpenIssue(t *testing.T) {
@@ -27,12 +28,12 @@ func TestTruncatedLockGraphKeepsOpenIssue(t *testing.T) {
 				t.Fatal(err)
 			}
 			observe := func(content string) (v3Observation, []crosslang.HighLevelSignal) {
-				return e.observeV3(observeV3Input{
-					file: "forward.go", src: []byte(content), snap: snap, observe: crosslang.AnalyzeGoFile,
+				return newV3Observation(e, evidence.ObserveV3Input{
+					File: "forward.go", Src: []byte(content), Snap: snap, Observe: crosslang.AnalyzeGoFile,
 				})
 			}
 			before, raw := observe(src)
-			if before.coverageFor("go-lock-order") != archfacts.Complete || len(before.Issues) != 1 {
+			if coverageFor(before, "go-lock-order") != archfacts.Complete || len(before.Issues) != 1 {
 				t.Fatalf("incomplete baseline: %v, %d issues", before.Coverage, len(before.Issues))
 			}
 			issue := before.Issues[0]
@@ -52,8 +53,8 @@ func TestTruncatedLockGraphKeepsOpenIssue(t *testing.T) {
 			}
 			after, raw := observe(dense.String())
 			recordV3Evidence(st, "forward.go", &before, after, raw)
-			if after.coverageFor("go-lock-order") != archfacts.Truncated || st.RuleInstances[0].ObligationStatus != "open_required" {
-				t.Fatalf("coverage=%s obligation=%s", after.coverageFor("go-lock-order"), st.RuleInstances[0].ObligationStatus)
+			if coverageFor(after, "go-lock-order") != archfacts.Truncated || st.RuleInstances[0].ObligationStatus != "open_required" {
+				t.Fatalf("coverage=%s obligation=%s", coverageFor(after, "go-lock-order"), st.RuleInstances[0].ObligationStatus)
 			}
 		})
 	}

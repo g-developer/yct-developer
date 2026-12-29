@@ -123,8 +123,8 @@ func TestDesignBalancedEditDoesNotForceBlockModuleSize(t *testing.T) {
 	pol := policy.DefaultPolicy()
 	pol.CI.StrictRequired = false
 	rep := newBaseReport(policy.StageInFlight, t.TempDir(), "", pol, nil)
-	st := inFlightRunState{env: inFlightEnv{ctx: t.Context(), absRoot: rep.Root, pol: pol, rep: &rep}}
-	st.runInHighOrder("workflow.go", []byte("package app\n"+strings.Repeat("// line\n", 1501)), nil, mutationBaseAbsent, false)
+	st := inFlightRunState{Env: inFlightEnv{Ctx: t.Context(), AbsRoot: rep.Root, Pol: pol, Rep: &rep}}
+	runInHighOrder(&st, "workflow.go", []byte("package app\n"+strings.Repeat("// line\n", 1501)), nil, mutationBaseAbsent, false)
 	FinalizeGateReport(&rep)
 	if rep.ExitCode != 0 || rep.Counts.AuditRequired != 1 {
 		t.Fatalf("balanced edit should request audit: %+v", rep.Issues)
@@ -204,7 +204,7 @@ func TestPostHighOrderFiltersUntouchedBaselineTransportSQLAndMagicState(t *testi
 	}
 
 	rep := newBaseReport(policy.StagePostFlight, root, "", pol, nil)
-	runPostHighOrderWithDiff(t.Context(), &rep, pol, PostOptions{AuditAll: false}, []string{"httpserver/workbench.go", "webui/assets/app.ts"}, postHighOrderDiff{lines: diffLines}, analyzer.NewRepoFileClassifier(root, pol.Runtime))
+	runPostHighOrderWithDiff(t.Context(), &rep, pol, PostOptions{AuditAll: false}, []string{"httpserver/workbench.go", "webui/assets/app.ts"}, postHighOrderDiff{Lines: diffLines}, analyzer.NewRepoFileClassifier(root, pol.Runtime))
 
 	var sqlLines []int
 	var magicLines []int

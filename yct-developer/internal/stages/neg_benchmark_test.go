@@ -878,12 +878,12 @@ func (s *Service) ListActive(ctx context.Context, orgID string) ([]string, error
 			{policy.RuleDeferInLoopLeak, "defer rows.Close() is outside any loop"},
 		} {
 			if conflict := falsifyNAResolution(naFalsifyInput{
-				ruleID:    tc.ruleID,
-				reason:    tc.reason,
-				plan:      readOnlyPlan,
-				retrieved: qdrantLikeRules,
-				rt:        policy.DefaultPolicy().Runtime,
-				ev:        readOnlyEv,
+				RuleID:    tc.ruleID,
+				Reason:    tc.reason,
+				Plan:      readOnlyPlan,
+				Retrieved: qdrantLikeRules,
+				Rt:        policy.DefaultPolicy().Runtime,
+				Ev:        readOnlyEv,
 			}); conflict != "" {
 				t.Fatalf("NEG-09 unexpected falsifyNAResolution conflict on legitimate 'na' for %s: %s", tc.ruleID, conflict)
 			}

@@ -117,10 +117,32 @@ func createHookBackupWithMeta(req driftLockWriteRequest) (string, string, error)
 	if !req.existed || !req.backupOriginal {
 		return "", "", nil
 	}
-	ts := time.Now().UTC().Format("20060102T150405.000Z")
-	backupPath := req.target + ".yct-bak." + ts
-	if err := writeHookBackupFile(backupPath, req.origBytes, req.mode); err != nil {
-		return "", "", err
+	stamp := time.Now().UTC()
+	var backupPath, metaPath string
+	for attempt := 0; attempt < 1000; attempt++ {
+		ts := stamp.Add(time.Duration(attempt) * time.Millisecond).Format("20060102T150405.000Z")
+		candidate := req.target + ".yct-bak." + ts
+		metaCandidate := candidate + ".meta.json"
+		if _, err := os.Lstat(metaCandidate); err == nil {
+			continue
+		} else if !os.IsNotExist(err) {
+			return "", "", fmt.Errorf("stat hook backup metadata %s: %w", metaCandidate, err)
+		}
+		err := writeHookBackupFile(candidate, req.origBytes, req.mode)
+		if errors.Is(err, os.ErrExist) {
+			// Sequential writes inside the same millisecond must advance monotonically
+			// rather than colliding on O_CREATE|O_EXCL while keeping the timestamp format.
+			continue
+		}
+		if err != nil {
+			return "", "", err
+		}
+		backupPath = candidate
+		metaPath = metaCandidate
+		break
+	}
+	if backupPath == "" {
+		return "", "", fmt.Errorf("allocate unique hook backup path for %s: exhausted millisecond attempts", req.target)
 	}
 	if req.newBytes == nil {
 		return backupPath, "", nil
@@ -136,7 +158,6 @@ func createHookBackupWithMeta(req driftLockWriteRequest) (string, string, error)
 	if err != nil {
 		return "", "", errors.Join(fmt.Errorf("encode hook backup metadata for %s: %w", req.target, err), removeHookTemp(backupPath))
 	}
-	metaPath := backupPath + ".meta.json"
 	if err := writeHookBackupFile(metaPath, mb, 0o600); err != nil {
 		return "", "", errors.Join(err, removeHookTemp(backupPath))
 	}

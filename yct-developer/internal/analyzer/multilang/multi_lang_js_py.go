@@ -223,10 +223,12 @@ func flushJSWaterfall(st *jsWaterfallState, addTag func(string), addFinding func
 	st.inInitFn = false
 }
 
-func runNodeSyntaxTemp(parentCtx context.Context, nodeBin, useExt, src string) (bool, string, error) {
+const nodeSyntaxTimeout = 10 * time.Second
+
+func runNodeSyntaxTemp(parentCtx context.Context, nodeBin, useExt, src string) (bool, string, bool, error) {
 	tmp, tErr := os.CreateTemp("", "yct-js-*"+useExt)
 	if tErr != nil {
-		return false, "", tErr
+		return false, "", false, tErr
 	}
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
@@ -235,21 +237,21 @@ func runNodeSyntaxTemp(parentCtx context.Context, nodeBin, useExt, src string) (
 	if parentCtx == nil {
 		parentCtx = context.Background()
 	}
-	ctx, cancel := context.WithTimeout(parentCtx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(parentCtx, nodeSyntaxTimeout)
 	defer cancel()
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, nodeBin, "--check", tmpName)
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	runErr := cmd.Run()
-	return true, strings.TrimSpace(out.String()), runErr
+	return true, strings.TrimSpace(out.String()), ctx.Err() != nil, runErr
 }
 
 func runNodeSyntaxStdin(parentCtx context.Context, nodeBin, src string) (bool, error) {
 	if parentCtx == nil {
 		parentCtx = context.Background()
 	}
-	ctx, cancel := context.WithTimeout(parentCtx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(parentCtx, nodeSyntaxTimeout)
 	defer cancel()
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, nodeBin, "-e", `const vm=require("vm"),fs=require("fs"),s=fs.readFileSync(0,"utf8");try{new vm.Script(s)}catch(e){if(/Cannot use import statement|Unexpected token 'export'/.test(e.message))process.exit(0);console.error(e.message);process.exit(1)}`)
@@ -257,6 +259,9 @@ func runNodeSyntaxStdin(parentCtx context.Context, nodeBin, src string) (bool, e
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	if sErr := cmd.Run(); sErr != nil {
+		if ctx.Err() != nil {
+			return false, nil
+		}
 		if msgStr := strings.TrimSpace(out.String()); msgStr != "" {
 			return true, fmt.Errorf("JS syntax error: %s", firstLineSummary(msgStr, sErr))
 		}
@@ -273,14 +278,19 @@ func checkJSSyntaxWithNode(ctx context.Context, ext, src string) (bool, error) {
 	if err != nil {
 		return false, nil
 	}
-	ran, msg, runErr := runNodeSyntaxTemp(ctx, nodeBin, ext, src)
-	if ran && runErr != nil && ext == ".js" && strings.Contains(msg, "Cannot use import statement outside a module") {
-		ran, msg, runErr = runNodeSyntaxTemp(ctx, nodeBin, ".mjs", src)
+	ran, msg, timedOut, runErr := runNodeSyntaxTemp(ctx, nodeBin, ext, src)
+	if ran && runErr != nil && !timedOut && ext == ".js" && strings.Contains(msg, "Cannot use import statement outside a module") {
+		ran, msg, timedOut, runErr = runNodeSyntaxTemp(ctx, nodeBin, ".mjs", src)
 	}
 	if !ran {
 		return runNodeSyntaxStdin(ctx, nodeBin, src)
 	}
 	if runErr != nil {
+		// Timeout or signal kill without syntax-checker output means node could not
+		// complete verification, not that the JS file has a syntax error.
+		if timedOut || strings.TrimSpace(msg) == "" {
+			return false, nil
+		}
 		return true, fmt.Errorf("JS syntax error: %s", firstLineSummary(msg, runErr))
 	}
 	return true, nil

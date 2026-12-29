@@ -1,6 +1,8 @@
 package fsm
 
 import (
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/fsm/evidence"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/fsm/reconcile"
 	"context"
 	"fmt"
 	"os"
@@ -191,11 +193,11 @@ var fsmStateHandlers = map[string]fsmStateSpec{
 			tc.st.TokenBudget.CurrentTurnInjectedTokens = 0
 			tc.st.DropUnemittedTurnInjections()
 			if !tc.versionSpec.useV3Evidence {
-				if err := os.RemoveAll(evidenceCoordinator{engine: e}.preEditDir(tc.st)); err != nil {
+				if err := os.RemoveAll(preEditDir(e, tc.st)); err != nil {
 					return false, err
 				}
 			}
-			tc.st.TokenBudget.advanceWindow(tc.st.TurnIndex-1, tc.st.TurnIndex)
+			tc.st.TokenBudget.AdvanceWindow(tc.st.TurnIndex-1, tc.st.TurnIndex)
 
 			// First drain any eligible same-turn queue items (defensive).
 			emitted := tc.st.DequeueSameTurnInjections(tc.env.StepIdx)
@@ -233,7 +235,7 @@ var fsmStateHandlers = map[string]fsmStateSpec{
 		run: func(e *Engine, tc *fsmTransitionContext) (bool, error) {
 			queuedBefore := len(tc.st.PendingInjections)
 			tc.st.CurrentState = eventbus.StateS3CodingInFlight
-			analysisStart := tc.s3.stageStart()
+			analysisStart := tc.s3.StageStart()
 			s3StageRunner{engine: e}.run(tc.ctx, s3StageInput{
 				env:        tc.localEnv,
 				targets:    tc.targets,
@@ -451,7 +453,7 @@ func (h lifecycleHelper) handleS2Prefetched(tc *fsmTransitionContext) {
 	}
 	e := h.engine
 	ev := evidenceCoordinator{engine: e}
-	versionSpec := resolveSessionVersionSpec(e.store.version)
+	versionSpec := resolveSessionVersionSpec(e.store.RawVersion())
 	if !versionSpec.useV3Evidence {
 		for _, rel := range env.TouchedFiles {
 			norm := tc.s2.resolvedPaths[rel]
@@ -459,7 +461,7 @@ func (h lifecycleHelper) handleS2Prefetched(tc *fsmTransitionContext) {
 			if !ok || norm == "" {
 				continue
 			}
-			if err := ev.capturePreEditObservation(st, env, norm, data, ev.eventStateScope(ctx, env, norm, data, res)); err != nil {
+			if err := evidence.CapturePreEditObservation(e.opts.RepoRoot, e.opts.StateRoot, e.repoRootHash, st, env, norm, data, ev.eventStateScope(ctx, env, norm, data, res)); err != nil {
 				res.DeltaSuppressed = "pre_edit_capture_failed"
 			}
 		}
@@ -470,7 +472,7 @@ func (h lifecycleHelper) handleS2Prefetched(tc *fsmTransitionContext) {
 		out.Decision = "allow"
 	}
 	if versionSpec.useV3Evidence {
-		ev.captureV3Operations(env, tc.s2.targets, st, snap, ev.v3Topology(ctx, env, res))
+		evidence.CaptureV3Operations(e.opts.RepoRoot, env, tc.s2.targets, st, snap, ev.v3Topology(ctx, env, res))
 	}
 }
 
@@ -507,30 +509,6 @@ func appendPreEditSnippet(contentByFile map[string][]byte, normRel, snippet stri
 	contentByFile[normRel] = []byte(snippet)
 }
 
-type contractPathRule struct {
-	card tokenize.CardV2
-	spec tokenize.TriggerSpecV2
-}
-
-func collectContractPathRules(cards []tokenize.CardV2) []contractPathRule {
-	rules := make([]contractPathRule, 0, len(cards))
-	for _, card := range cards {
-		rules = appendCardContractPathRules(rules, card)
-	}
-	return rules
-}
-
-func appendCardContractPathRules(rules []contractPathRule, card tokenize.CardV2) []contractPathRule {
-	if card.Status != "active" || card.Activation == nil {
-		return rules
-	}
-	for _, spec := range card.Activation.TriggerSpecs {
-		if spec.Kind == "contract_path" {
-			rules = append(rules, contractPathRule{card: card, spec: spec})
-		}
-	}
-	return rules
-}
 
 func (h lifecycleHelper) runS2ProactiveAndLateBinding(
 	env eventbus.EnvelopeV2,
@@ -604,7 +582,7 @@ func (h lifecycleHelper) applyS2ProactiveCards(
 	if usedNovelty {
 		res.NoveltyReserveUsed = true
 	}
-	activeSet := buildStringSet(st.ActiveScenes)
+	activeSet := reconcile.BuildStringSet(st.ActiveScenes)
 	for _, sc := range proactive.SceneTags {
 		if !activeSet[sc] {
 			activeSet[sc] = true
@@ -642,7 +620,7 @@ func collectS2ProactiveEntities(st *SessionStateV2, cards []tokenize.CardV2) ([]
 }
 
 func hasNovelScene(active, candidate []string) bool {
-	activeSet := buildStringSet(active)
+	activeSet := reconcile.BuildStringSet(active)
 	for _, sc := range candidate {
 		if !activeSet[sc] {
 			return true

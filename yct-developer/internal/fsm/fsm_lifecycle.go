@@ -73,7 +73,7 @@ func (r s3StageRunner) run(ctx context.Context, in s3StageInput) {
 	if env.ToolTargetIsRemote {
 		return
 	}
-	versionSpec := resolveSessionVersionSpec(e.store.version)
+	versionSpec := resolveSessionVersionSpec(e.store.RawVersion())
 	hostSpec := resolveHostSpec(env.Host)
 	filesToScan, highOrderGaps := collectS3FilesToScan(ctx, e.opts.RepoRoot, env, st, versionSpec)
 	pol := loadS3AnalysisPolicy(e.opts.RepoRoot, res.S3Diagnostic)
@@ -179,7 +179,7 @@ func mergeS3WorktreeChanges(st *SessionStateV2, changes []worktree.DirtyChange, 
 }
 
 func loadS3AnalysisPolicy(repoRoot string, d *S3Diagnostic) policy.Policy {
-	policyStart := d.stageStart()
+	policyStart := d.StageStart()
 	pol, _, polErr := policy.LoadEffective(repoRoot)
 	if polErr != nil {
 		pol = policy.DefaultPolicy()
@@ -202,7 +202,7 @@ type s3ObserveBatchInput struct {
 
 func observeS3Batch(ctx context.Context, e *Engine, in s3ObserveBatchInput) s3ObservationBatch {
 	stage := in.stage
-	localStart := stage.result.S3Diagnostic.stageStart()
+	localStart := stage.result.S3Diagnostic.StageStart()
 	v3WS := prepareS3V3Workspace(e, stage.env, stage.targets, stage.state, stage.result, in.versionSpec)
 	// 新增原生观察共享一秒预算，并复用 CLI 注入的宿主截止时间，预留交付时间。
 	highOrderCtx, cancelHighOrder := context.WithDeadline(ctx, s3HighOrderDeadline(ctx))
@@ -306,7 +306,7 @@ type s3ReconcileBatchInput struct {
 }
 
 func reconcileS3Batch(ctx context.Context, in s3ReconcileBatchInput) s3ReconcileState {
-	reconcileStart := in.result.S3Diagnostic.stageStart()
+	reconcileStart := in.result.S3Diagnostic.StageStart()
 	recCtx := s3ReconcileContext{
 		env:               in.env,
 		state:             in.state,
@@ -410,7 +410,7 @@ func deliverS3Injections(e *Engine, in s3DeliveryInput) int {
 	packed := tokenize.PackEntities(in.rec.injectEntities, budget, "\n\n")
 	packedIDs, shownCount := collectPackedS3IDs(packed.Packed)
 	if in.rec.trackBNotice {
-		notice := formatTrackBNotice(e.opts, e.store.version, in.env, shownCount, total)
+		notice := formatTrackBNotice(e.opts, e.store.RawVersion(), in.env, shownCount, total)
 		if !in.hostSpec.queueSameTurnInjection {
 			if packed.Rendered != "" {
 				packed.Rendered += "\n\n"
@@ -443,7 +443,7 @@ func s3PackingBudget(e *Engine, env eventbus.EnvelopeV2, st *SessionStateV2, tra
 	total := 0
 	if trackBNotice {
 		total = countOpenTrackB(st)
-		budget -= tokenize.CountTokens("\n\n" + formatTrackBNotice(e.opts, e.store.version, env, total, total)).Tokens
+		budget -= tokenize.CountTokens("\n\n" + formatTrackBNotice(e.opts, e.store.RawVersion(), env, total, total)).Tokens
 		if budget < 0 {
 			budget = 0
 		}

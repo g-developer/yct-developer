@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/g-developer/yct-developer/yct-developer/v2/internal/crosslang"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/fsm/state"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/eventbus"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/policy"
 	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
@@ -75,17 +75,6 @@ type Engine struct {
 	snapLoaded bool
 	snap       tokenize.SnapshotV2
 	snapErr    error
-}
-
-const emptyLocalSnapshotGeneration = "v2-empty-local"
-
-type s3FileObservation struct {
-	name        string
-	src         []byte
-	before      *v3Observation
-	after       v3Observation
-	signals     []crosslang.HighLevelSignal
-	unavailable bool
 }
 
 // NewEngine initializes a SessionFSM Engine. It intentionally does NOT load cards-v2.snapshot.json
@@ -166,36 +155,6 @@ func (e *Engine) loadSnapshotLazy() (tokenize.SnapshotV2, error) {
 	return e.snap, e.snapErr
 }
 
-func loadSnapshot(root, path string) (tokenize.SnapshotV2, string, error) {
-	p := strings.TrimSpace(path)
-	if p == "" {
-		// Check repo-local or skill-relative catalog/cards-v2.snapshot.json.
-		candidates := []string{
-			filepath.Join(root, "catalog", "cards-v2.snapshot.json"),
-		}
-		if exe, err := os.Executable(); err == nil {
-			candidates = append(candidates, filepath.Join(filepath.Dir(exe), "..", "catalog", "cards-v2.snapshot.json"))
-		}
-		for _, cand := range candidates {
-			if info, sErr := os.Stat(cand); sErr == nil && !info.IsDir() {
-				p = cand
-				break
-			}
-		}
-	}
-	if p == "" {
-		return tokenize.SnapshotV2{SchemaVersion: "2.1", GenerationID: emptyLocalSnapshotGeneration}, "", nil
-	}
-	raw, err := os.ReadFile(p)
-	if err != nil {
-		return tokenize.SnapshotV2{}, p, err
-	}
-	snap, err := tokenize.DecodeSnapshotJSON(raw)
-	if err != nil {
-		return tokenize.SnapshotV2{}, p, err
-	}
-	return snap, p, nil
-}
 
 // HandleRawEvent normalizes raw host stdin JSON, drives SessionFSM, and formats strict host stdout JSON.
 func (e *Engine) HandleRawEvent(ctx context.Context, host, rawEventHint string, rawStdin []byte) (ProcessResult, error) {
@@ -213,7 +172,7 @@ func (e *Engine) HandleRawEvent(ctx context.Context, host, rawEventHint string, 
 			ExitCode:   0,
 		}, nil
 	}
-	if resolveSessionVersionSpec(e.store.version).useV3Evidence && env.FSMTrigger == eventbus.StateS2ContractTouched {
+	if resolveSessionVersionSpec(e.store.RawVersion()).useV3Evidence && env.FSMTrigger == eventbus.StateS2ContractTouched {
 		env.MutationInput = rawStdin
 	}
 	return e.ProcessEnvelope(ctx, env)
@@ -223,14 +182,14 @@ func (e *Engine) HandleRawEvent(ctx context.Context, host, rawEventHint string, 
 func (e *Engine) ProcessEnvelope(ctx context.Context, env eventbus.EnvelopeV2) (ProcessResult, error) {
 	start := time.Now()
 	hostSpec := resolveHostSpec(env.Host)
-	versionSpec := resolveSessionVersionSpec(e.store.version)
-	s3, knownStart := newS3Diagnostic(ctx, e.store.version, env, start)
+	versionSpec := resolveSessionVersionSpec(e.store.RawVersion())
+	s3, knownStart := newS3Diagnostic(ctx, e.store.RawVersion(), env, start)
 	if s3 != nil {
 		defer func() { s3.KnownElapsedMS = durationMS(time.Since(knownStart)) }()
 	}
 	res := ProcessResult{S3Diagnostic: s3, Envelope: env, S4L2Status: "not_enabled"}
 
-	if err := (sessionStoreOps{store: e.store}).probeV3(CollisionFreeSessionFilename(env.Host, env.ContextID, e.repoRootHash)); err != nil {
+	if err := (state.SessionStoreOps{Store: e.store}).ProbeV3(CollisionFreeSessionFilename(env.Host, env.ContextID, e.repoRootHash)); err != nil {
 		return res, err
 	}
 	if hostSpec.supportsPreInvocationFastPath && env.RawEvent == "PreInvocation" && env.InvocationNum != nil && *env.InvocationNum > 0 {
@@ -357,7 +316,7 @@ func collectFastPathInjections(
 		}
 	}
 	if trackBNotice {
-		out.InjectMessages = append(out.InjectMessages, formatTrackBNotice(e.opts, e.store.version, env, len(shown), countOpenTrackB(st)))
+		out.InjectMessages = append(out.InjectMessages, formatTrackBNotice(e.opts, e.store.RawVersion(), env, len(shown), countOpenTrackB(st)))
 	}
 }
 
@@ -380,7 +339,7 @@ func runContextCompact(ctx context.Context, e *Engine, env eventbus.EnvelopeV2, 
 }
 
 func loadEnvelopeRuntimeConfig(e *Engine, hostSpec hostSpec, s3 *S3Diagnostic, res *ProcessResult) (tokenize.SnapshotV2, policy.Policy, error, string, error) {
-	configStart := s3.stageStart()
+	configStart := s3.StageStart()
 	var snap tokenize.SnapshotV2
 	var snapErr error
 	// 默认交付审查的快照由受审树选择，不能预读未暂存工作树。
@@ -472,7 +431,7 @@ func executeEnvelopeTransition(e *Engine, in transitionRunInput) error {
 	pack := s3StageRunner{engine: e}.prepareTopology(in.ctx, localEnv, in.s3, in.knownStart, in.snap, in.effPolicy.Runtime, in.policyErr)
 	lockCtx := in.ctx
 	if in.s3 != nil {
-		lockCtx = context.WithValue(in.ctx, s3SessionLockKey{}, s3SessionLock{admitBy: in.knownStart.Add(s3LockAdmission), timing: in.s3})
+		lockCtx = context.WithValue(in.ctx, s3SessionLockKey{}, s3SessionLock{AdmitBy: in.knownStart.Add(s3LockAdmission), Timing: in.s3})
 	}
 	_, lockErr := e.store.WithSessionLock(lockCtx, in.env.Host, in.env.SessionID, in.env.ContextID, e.repoRootHash, initFn, func(st *SessionStateV2) (bool, error) {
 		// Resolve stop_mode cleanly: explicit CLI > env > project policy > DEC-07 default advisory.
@@ -528,7 +487,7 @@ type envelopeTelemetryInput struct {
 func emitEnvelopeTelemetry(ctx context.Context, in envelopeTelemetryInput) {
 	events := in.res.telemetryEvents
 	in.res.telemetryEvents = nil
-	telemetryStart := in.s3.stageStart()
+	telemetryStart := in.s3.StageStart()
 	if in.trace.Attempt != "" {
 		emitAttemptTelemetry(ctx, in, events)
 	} else if in.lockErr == nil {
@@ -556,8 +515,8 @@ func emitAttemptTelemetry(ctx context.Context, in envelopeTelemetryInput, events
 	}
 	lastSequence := observed.EventSequence
 	timing := logEngineTelemetry(in.tel, ctx, in.trace, rows...)
-	if timing.lastSequence < lastSequence && in.deliveryID != "" {
-		reportTelemetryAttemptFailure(completed, timing.attempt)
+	if timing.LastSequence < lastSequence && in.deliveryID != "" {
+		reportTelemetryAttemptFailure(completed, timing.Attempt)
 	}
 }
 
@@ -577,7 +536,7 @@ func finalizeEnvelopeResult(ctx context.Context, e *Engine, in finalizeEnvelopeI
 	if errors.Is(in.lockErr, ErrLockTimeout) {
 		failed, err := eventLockTimeout(e, ctx, in.env, in.start, in.observedAttempt)
 		if in.s3 != nil {
-			in.s3.degrade(e.opts.RepoRoot, in.env, "session_lock", "session_lock_timeout")
+			in.s3.Degrade(e.opts.RepoRoot, in.env, "session_lock", "session_lock_timeout")
 			failed.Envelope = in.env
 			failed.S3Diagnostic = in.s3
 			failed.LockTimedOut = true
@@ -592,7 +551,7 @@ func finalizeEnvelopeResult(ctx context.Context, e *Engine, in finalizeEnvelopeI
 			fmt.Fprintf(os.Stderr, "fsm: gc expired sessions: %v\n", gcErr)
 		}
 	}
-	renderStart := in.s3.stageStart()
+	renderStart := in.s3.StageStart()
 	stdout, fmtErr := in.hostSpec.formatResponse(in.env.RawEvent, in.hostOut)
 	if in.s3 != nil {
 		in.s3.HostRenderMS = durationMS(time.Since(renderStart))
@@ -609,7 +568,7 @@ func finalizeEnvelopeResult(ctx context.Context, e *Engine, in finalizeEnvelopeI
 
 func eventLockTimeout(e *Engine, ctx context.Context, env eventbus.EnvelopeV2, start time.Time, observedAttempt bool) (ProcessResult, error) {
 	hostSpec := resolveHostSpec(env.Host)
-	versionSpec := resolveSessionVersionSpec(e.store.version)
+	versionSpec := resolveSessionVersionSpec(e.store.RawVersion())
 	// A delivery decision must wait for the authoritative ledger. Preserve the
 	// legacy no-injection behavior on other timed-out events.
 	if versionSpec.useV3Evidence || (fsmStateHandlers[env.FSMTrigger].failClosedAgentLock &&

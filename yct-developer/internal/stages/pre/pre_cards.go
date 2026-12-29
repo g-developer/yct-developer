@@ -1,0 +1,292 @@
+package pre
+
+import (
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/stages/contracts"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/retrieval"
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/tokenize"
+)
+
+func resolveDefaultPreSnapshotPath(absRoot, explicit string) string {
+	candidates := make([]string, 0, 4)
+	if s := strings.TrimSpace(explicit); s != "" {
+		candidates = append(candidates, s)
+	}
+	if env := strings.TrimSpace(os.Getenv("YCT_DEV_SNAPSHOT")); env != "" {
+		candidates = append(candidates, env)
+	}
+	candidates = append(candidates, filepath.Join(absRoot, ".local", "catalog", "cards-v2.snapshot.json"))
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		candidates = append(candidates, filepath.Join(home, ".local", "catalog", "cards-v2.snapshot.json"))
+	}
+	for _, p := range candidates {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return p
+		}
+	}
+	return ""
+}
+
+type scoredPreCard struct {
+	card   tokenize.CardV2
+	score  int
+	reason string
+}
+
+func collectScoredPreCards(cards []tokenize.CardV2, planText string, planTokens, langSet, hintTriggers map[string]bool) []scoredPreCard {
+	var scored []scoredPreCard
+	for _, c := range cards {
+		if c.Status != "" && c.Status != "active" {
+			continue
+		}
+		if len(c.ApplicableLanguages) > 0 && len(langSet) > 0 && !cardAppliesToLang(c.ApplicableLanguages, langSet) {
+			continue
+		}
+		sc, reason := scorePreCard(c, planText, planTokens, hintTriggers)
+		if sc > 0 {
+			scored = append(scored, scoredPreCard{card: c, score: sc, reason: reason})
+		}
+	}
+	sort.SliceStable(scored, func(i, j int) bool {
+		if scored[i].score != scored[j].score {
+			return scored[i].score > scored[j].score
+		}
+		return scored[i].card.CardID < scored[j].card.CardID
+	})
+	return scored
+}
+
+func selectTopPreCards(scored []scoredPreCard) []contracts.PreCardGuidance {
+	const maxPreCards = 8
+	out := make([]contracts.PreCardGuidance, 0, maxPreCards)
+	seenFamily := make(map[string]int)
+	for _, item := range scored {
+		if item.card.FamilyID != "" && seenFamily[item.card.FamilyID] >= 3 && len(out) >= 4 {
+			continue
+		}
+		seenFamily[item.card.FamilyID]++
+		steps := item.card.VerificationSteps
+		if len(steps) > 3 {
+			steps = steps[:3]
+		}
+		out = append(out, contracts.PreCardGuidance{
+			CardID:            item.card.CardID,
+			FamilyID:          item.card.FamilyID,
+			SeverityHint:      item.card.SeverityHint,
+			Title:             item.card.Title,
+			FailureMode:       item.card.FailureMode,
+			FalsifierQuestion: item.card.FalsifierQuestion,
+			VerificationSteps: append([]string(nil), steps...),
+			TriggerReason:     item.reason,
+		})
+		if len(out) >= maxPreCards {
+			break
+		}
+	}
+	return out
+}
+
+func matchPreCardsForPlan(absRoot string, plan contracts.PlanInput, langs []string, tagSet map[string]struct{}, opts contracts.PreOptions) []contracts.PreCardGuidance {
+	snapPath := resolveDefaultPreSnapshotPath(absRoot, opts.SnapshotPath)
+	if snapPath == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(snapPath)
+	if err != nil {
+		return nil
+	}
+	snap, err := tokenize.DecodeSnapshotJSON(raw)
+	if err != nil || len(snap.L1Cards) == 0 {
+		return nil
+	}
+
+	planText := strings.ToLower(strings.Join([]string{
+		plan.Title, plan.Summary, plan.DesignPattern, plan.FlowOutline, plan.ConcurrencyNotes,
+		plan.LSPContracts, strings.Join(plan.Keywords, " "), strings.Join(plan.TargetFiles, " "),
+	}, " "))
+	planTokens := contracts.SplitTokenSet(planText)
+	langSet := make(map[string]bool, len(langs))
+	for _, l := range langs {
+		langSet[strings.ToLower(strings.TrimSpace(l))] = true
+	}
+
+	hintTriggers := buildPrePlanSignalHints(planText, planTokens, tagSet)
+	scored := collectScoredPreCards(snap.L1Cards, planText, planTokens, langSet, hintTriggers)
+	return selectTopPreCards(scored)
+}
+
+func cardAppliesToLang(applicable []string, langSet map[string]bool) bool {
+	for _, al := range applicable {
+		low := strings.ToLower(strings.TrimSpace(al))
+		if low == "" || low == "all" || low == "generic" || low == "any" || langSet[low] {
+			return true
+		}
+	}
+	return false
+}
+
+type preSignalHintRule struct {
+	tagKey   string
+	tokens   []string
+	phrases  []string
+	cardKeys []string
+}
+
+var preSignalHintRules = []preSignalHintRule{
+	{
+		tokens:   []string{"switch", "dispatch", "branch", "strategy", "factory", "registry", "enum", "fsm", "state"},
+		phrases:  []string{"策略", "工厂", "状态机", "分支", "派发"},
+		cardKeys: []string{"strategy_state_over_branch_chains", "exhaustive_state_transitions", "separate_decisions_from_effects"},
+	},
+	{
+		tagKey:   "interface",
+		tokens:   []string{"interface", "port", "ports", "adapter", "dip", "refactor", "god", "layer", "clean"},
+		cardKeys: []string{"interface_segregation_and_dip", "break_god_object_with_guard_tests", "dependency_inversion_and_acyclic_layers", "go_consumer_interface_and_package_design", "narrow_consumer_contracts", "api_boundary_dto_and_versioning"},
+	},
+	{
+		tagKey:   "mutex",
+		tokens:   []string{"mutex", "rwmutex", "lock", "locking", "flock", "rcu", "atomic", "concurrency", "concurrent", "goroutine", "worker", "race"},
+		cardKeys: []string{"no_blocking_io_under_lock", "lock_order_and_scope", "lock_striping_and_rw_contention", "keep_slow_io_outside_lock", "go_mutex_copy_and_defer_discipline", "bounded_work_lifecycle", "worker_lifecycle_panic_isolation", "concurrency_race_and_leak_detection"},
+	},
+	{
+		tokens:   []string{"pool", "sync.pool", "alloc", "prealloc", "buffer", "zerocopy", "zero-copy", "json", "encoder"},
+		cardKeys: []string{"object_pool_reset_and_cap", "http_transport_pool_and_body_drain", "db_conn_pool_sizing_and_matching", "hot_path_prealloc_and_escape", "zero_copy_and_io_buffering", "avoid_repeated_hot_work"},
+	},
+	{
+		tokens:   []string{"cache", "redis", "hotkey", "singleflight", "ttl", "lru", "snapshot"},
+		cardKeys: []string{"hotkey_singleflight_and_jitter", "local_cache_bound_and_coherence", "write_through_invalidation_order", "negative_result_poisoning"},
+	},
+	{
+		tokens:   []string{"http", "client", "rpc", "grpc", "timeout", "deadline", "retry", "circuit", "breaker", "drain", "shutdown", "sigterm", "outbox", "dlq", "kafka", "mq"},
+		cardKeys: []string{"explicit_deadline_propagation", "circuit_breaker_state_machine", "bound_transport_work", "graceful_shutdown_sigterm_drain", "bulkhead_downstream_isolation", "retry_only_with_budget", "mq_dlq_and_poison_pill_isolation"},
+	},
+	{
+		tokens:   []string{"sql", "db", "tx", "transaction", "postgres", "mysql", "migration", "ddl", "upsert", "idempotent", "idempotency", "pagination"},
+		cardKeys: []string{"tx_rollback_and_deadlock_retry", "upsert_partial_overwrite_guard", "zero_downtime_ddl_migration", "sql_constraint_conflict_handling", "bound_transaction_lock_wait", "db_conn_pool_sizing_and_matching"},
+	},
+	{
+		tokens:   []string{"auth", "token", "secret", "ssrf", "path", "symlink", "tls", "crypto", "injection"},
+		cardKeys: []string{"authn_authz_tenant_boundary", "parameterized_query_and_injection_guard", "ssrf_egress_ip_and_redirect_guard", "path_traversal_and_symlink_guard", "secret_no_hardcoded_fallback"},
+	},
+	{
+		tokens:   []string{"epoll", "mmap", "fd", "socket", "syscall", "cgroup", "oom", "k8s", "docker", "container", "sysctl"},
+		cardKeys: []string{"scope_resources_and_streams", "explicit_deadline_propagation", "graceful_shutdown_sigterm_drain", "container_cgroup_cpu_mem_alignment", "verify_runtime_resource_limits", "readiness_and_drain"},
+	},
+	{
+		tokens:   []string{"test", "fault", "benchmark", "mock"},
+		cardKeys: []string{"boundary_table_driven_no_skip", "deterministic_clock_and_no_sleep", "fault_injection_and_degradation_verify"},
+	},
+}
+
+func matchesPreSignalRule(rule preSignalHintRule, planText string, planTokens map[string]bool, tagSet map[string]struct{}) bool {
+	if rule.tagKey != "" {
+		if _, ok := tagSet[rule.tagKey]; ok {
+			return true
+		}
+	}
+	if contracts.ContainsWholeToken(planTokens, rule.tokens...) {
+		return true
+	}
+	return len(rule.phrases) > 0 && contracts.ContainsAny(planText, rule.phrases...)
+}
+
+func buildPrePlanSignalHints(planText string, planTokens map[string]bool, tagSet map[string]struct{}) map[string]bool {
+	hints := make(map[string]bool)
+	for _, rule := range preSignalHintRules {
+		if !matchesPreSignalRule(rule, planText, planTokens, tagSet) {
+			continue
+		}
+		for _, k := range rule.cardKeys {
+			hints[k] = true
+		}
+	}
+	return hints
+}
+
+func scoreCardFingerprintParts(fps []string, planTokens map[string]bool) int {
+	score := 0
+	for _, fp := range fps {
+		for _, part := range strings.Split(strings.ToLower(fp), "_") {
+			if len(part) >= 4 && planTokens[part] {
+				score += 2
+			}
+		}
+	}
+	return score
+}
+
+func scorePreCard(c tokenize.CardV2, planText string, planTokens map[string]bool, hints map[string]bool) (int, string) {
+	score := 0
+	var reasons []string
+	lowID := strings.ToLower(c.CardID)
+	for hint := range hints {
+		if strings.Contains(lowID, hint) {
+			score += 8
+			reasons = append(reasons, "signal:"+hint)
+		}
+	}
+	score += scoreCardFingerprintParts(c.TriggerFingerprints, planTokens)
+	for _, tag := range c.SceneTags {
+		lt := strings.ToLower(tag)
+		if planTokens[lt] || strings.Contains(planText, lt) {
+			score += 3
+			reasons = append(reasons, "tag:"+lt)
+		}
+	}
+	if len(reasons) == 0 && score < 4 {
+		return 0, ""
+	}
+	if c.SeverityHint == "block" {
+		score += 2
+	}
+	if len(reasons) > 3 {
+		reasons = reasons[:3]
+	}
+	return score, strings.Join(reasons, ", ")
+}
+
+func buildPreApplicableConstraints(ret retrieval.QueryResult, cards []contracts.PreCardGuidance) []contracts.PreConstraint {
+	const maxConstraints = 10
+	out := make([]contracts.PreConstraint, 0, maxConstraints)
+	seen := make(map[string]bool)
+	appendRule := func(r retrieval.RuleItem) {
+		if r.ID == "" || seen[r.ID] || len(out) >= maxConstraints {
+			return
+		}
+		seen[r.ID] = true
+		out = append(out, contracts.PreConstraint{
+			ID:       r.ID,
+			Source:   r.Source,
+			Severity: r.Tier,
+			Title:    r.Title,
+			Action:   r.Action,
+		})
+	}
+	for _, r := range ret.ApplicableConstraints {
+		appendRule(r)
+	}
+	for _, r := range ret.Rules {
+		if r.Source == "builtin" || strings.EqualFold(r.Tier, "core") {
+			appendRule(r)
+		}
+	}
+	for _, c := range cards {
+		if seen[c.CardID] || len(out) >= maxConstraints {
+			continue
+		}
+		seen[c.CardID] = true
+		out = append(out, contracts.PreConstraint{
+			ID:       c.CardID,
+			Source:   "l1_card",
+			Severity: c.SeverityHint,
+			Title:    c.Title,
+			Action:   c.FalsifierQuestion,
+		})
+	}
+	return out
+}
+

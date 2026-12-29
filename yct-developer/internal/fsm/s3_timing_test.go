@@ -113,7 +113,7 @@ func TestS3StoreAdmissionDoesNotCancelCommit(t *testing.T) {
 	hash := RepoRootHash(t.TempDir())
 	d := &S3Diagnostic{}
 	cutoff := time.Now().Add(500 * time.Millisecond)
-	ctx := context.WithValue(context.Background(), s3SessionLockKey{}, s3SessionLock{admitBy: cutoff, timing: d})
+	ctx := context.WithValue(context.Background(), s3SessionLockKey{}, s3SessionLock{AdmitBy: cutoff, Timing: d})
 	const host, id = "claude", "commit-after-admission"
 	_, err = s.WithSessionLock(ctx, host, id, id, hash, nil, func(st *SessionStateV2) (bool, error) {
 		time.Sleep(time.Until(cutoff) + time.Millisecond)
@@ -149,7 +149,7 @@ func TestS3StoreAdmissionDoesNotCancelCommit(t *testing.T) {
 	caller, cancelDeadline := context.WithTimeout(context.Background(), 25*time.Millisecond)
 	defer cancelDeadline()
 	// The caller's earlier deadline must win over the admission ceiling.
-	ctx = context.WithValue(caller, s3SessionLockKey{}, s3SessionLock{admitBy: time.Now().Add(5 * time.Second), timing: &S3Diagnostic{}})
+	ctx = context.WithValue(caller, s3SessionLockKey{}, s3SessionLock{AdmitBy: time.Now().Add(5 * time.Second), Timing: &S3Diagnostic{}})
 	start := time.Now()
 	_, err = s.WithSessionLock(ctx, host, id, id, hash, nil, func(*SessionStateV2) (bool, error) {
 		t.Fatal("contended lock ran the mutator")

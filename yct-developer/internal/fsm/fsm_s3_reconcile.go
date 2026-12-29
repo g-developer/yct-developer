@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"github.com/g-developer/yct-developer/yct-developer/v2/internal/fsm/evidence"
 	"context"
 	"os"
 	"path/filepath"
@@ -38,7 +39,7 @@ type s3FileObserveInput struct {
 func observeS3File(e *Engine, in s3FileObserveInput) (s3FileObservation, bool) {
 	norm, src, ok, unavailable := readS3ObservedSource(e.opts.RepoRoot, in)
 	if unavailable {
-		return s3FileObservation{name: norm, unavailable: true}, true
+		return s3FileObservation{Name: norm, Unavailable: true}, true
 	}
 	if !ok {
 		return s3FileObservation{}, false
@@ -46,21 +47,21 @@ func observeS3File(e *Engine, in s3FileObserveInput) (s3FileObservation, bool) {
 	if in.classifier.ClassifyFile(norm, src).Classification != analyzer.FileClassFirstParty || isExcludedSourceDir(in.classifier, norm) {
 		return s3FileObservation{}, false
 	}
-	obs := s3FileObservation{name: norm, src: src, before: in.v3.beforeImages[norm]}
+	obs := s3FileObservation{Name: norm, Src: src, Before: in.v3.beforeImages[norm]}
 	if !in.versionSpec.useV3Evidence {
-		obs.signals = in.observeWorkspace(norm, src)
+		obs.Signals = in.observeWorkspace(norm, src)
 		return obs, true
 	}
 	if strings.EqualFold(filepath.Ext(norm), ".java") {
 		// 完整原生观察接收高阶提示；V3 JDBC scoped 证据继续走原特路。
 		in.observeWorkspace(norm, src)
 	}
-	obs.after, obs.signals = e.observeV3(observeV3Input{
-		file: norm, src: src, snap: in.snap, pack: in.pack, observe: in.observeWorkspace, lockView: in.v3.lockView,
+	obs.After, obs.Signals = newV3Observation(e, evidence.ObserveV3Input{
+		File: norm, Src: src, Snap: in.snap, Pack: in.pack, Observe: in.observeWorkspace, LockView: in.v3.lockView,
 	})
 	if complete, observed := in.highOrderComplete[norm]; observed && !complete {
 		// 不完整的观察不能证明旧 Track B finding 已消失；JDBC 等独立 scoped 证据保持原值。
-		invalidateLocalSyntaxCoverage(&obs.after)
+		invalidateLocalSyntaxCoverage(&obs.After)
 	}
 	return obs, true
 }
@@ -75,7 +76,7 @@ func readS3ObservedSource(repoRoot string, in s3FileObserveInput) (string, []byt
 			return "", nil, false, false
 		}
 		in.observedPaths[rel] = true
-		return rel, image.src, true, false
+		return rel, image.Src, true, false
 	}
 	norm, physical, err := crosslang.ResolveWorkspaceFile(repoRoot, rel)
 	if err != nil {
@@ -86,7 +87,7 @@ func readS3ObservedSource(repoRoot string, in s3FileObserveInput) (string, []byt
 	}
 	in.observedPaths[norm] = true
 	if image, ok := in.v3.afterImages[norm]; ok {
-		return norm, image.src, true, false
+		return norm, image.Src, true, false
 	}
 	src, err := os.ReadFile(physical)
 	if err != nil {
@@ -121,22 +122,22 @@ func invalidateLocalSyntaxCoverage(obs *v3Observation) {
 }
 
 func reconcileS3Observation(ctx context.Context, e *Engine, obs s3FileObservation, recCtx s3ReconcileContext, rec *s3ReconcileState) {
-	if obs.unavailable {
-		markV3Unavailable(recCtx.state, obs.name)
+	if obs.Unavailable {
+		markV3Unavailable(recCtx.state, obs.Name)
 		return
 	}
 	newObs, v3Debt := collectReconciledFileObs(e, obs, recCtx, rec)
 	rec.allImports = append(rec.allImports, newObs.Imports...)
 	reconcileS3TrackB(obs, newObs, v3Debt, recCtx, rec)
 
-	preEdit, ok := consumeS3PreEdit(e, obs.name, recCtx)
+	preEdit, ok := consumeS3PreEdit(e, obs.Name, recCtx)
 	if !ok {
 		return
 	}
-	preObs := selectPreEditObs(preEdit, obs.before)
+	preObs := selectPreEditObs(preEdit, obs.Before)
 	if !recCtx.versionSpec.useV3Evidence {
 		rec.injectEntities = append(rec.injectEntities, s3StageRunner{engine: e}.topologyS3(ctx, topologyS3Input{
-			env: recCtx.env, rel: obs.name, src: obs.src, pre: preEdit, next: newObs, snap: recCtx.snapshot, res: recCtx.result,
+			env: recCtx.env, rel: obs.Name, src: obs.Src, pre: preEdit, next: newObs, snap: recCtx.snapshot, res: recCtx.result,
 		})...)
 	}
 	reconcileS3TrackASites(obs, newObs, preObs, recCtx, rec)
@@ -149,13 +150,13 @@ func collectReconciledFileObs(
 	rec *s3ReconcileState,
 ) (BlobFingerprintResult, []crosslang.TrackBAnchorObligation) {
 	if recCtx.versionSpec.useV3Evidence {
-		v3Debt := recordV3Evidence(recCtx.state, obs.name, obs.before, obs.after, obs.signals)
-		if obs.before != nil {
-			rec.injectEntities = append(rec.injectEntities, topologyEntities(obs.name, obs.before.State, obs.after.State, recCtx.snapshot, recCtx.result)...)
+		v3Debt := recordV3Evidence(recCtx.state, obs.Name, obs.Before, obs.After, obs.Signals)
+		if obs.Before != nil {
+			rec.injectEntities = append(rec.injectEntities, topologyEntities(obs.Name, obs.Before.State, obs.After.State, recCtx.snapshot, recCtx.result)...)
 		}
-		return obs.after.Fingerprints, v3Debt
+		return obs.After.Fingerprints, v3Debt
 	}
-	return ExtractFileSitesWithTxResolver(e.opts.StateRoot, e.repoRootHash, obs.name, obs.src, newDiskTxResolver(e.opts.RepoRoot, obs.name)), nil
+	return ExtractFileSitesWithTxResolver(e.opts.StateRoot, e.repoRootHash, obs.Name, obs.Src, newDiskTxResolver(e.opts.RepoRoot, obs.Name)), nil
 }
 
 func reconcileS3TrackB(
@@ -166,16 +167,16 @@ func reconcileS3TrackB(
 	rec *s3ReconcileState,
 ) {
 	// Track B cross-language reconciliation: never auto-resolve on empty or unparsable files.
-	if crosslang.AdapterLanguageForFile(obs.name, obs.src) == "" {
+	if crosslang.AdapterLanguageForFile(obs.Name, obs.Src) == "" {
 		return
 	}
 	tbObs := v3Debt
 	if !recCtx.versionSpec.useV3Evidence {
-		tbObs = crosslang.BindSignalsToLangAgnosticCards(crosslang.DeduplicateSignals(obs.signals), recCtx.snapshot.L1Cards)
+		tbObs = crosslang.BindSignalsToLangAgnosticCards(crosslang.DeduplicateSignals(obs.Signals), recCtx.snapshot.L1Cards)
 	}
-	allowTBClose := !recCtx.versionSpec.useV3Evidence && recCtx.highOrderComplete[obs.name] &&
-		isSourceParsableForTrackBClose(obs.name, obs.src, newObs.ParseStatus == ParseStatusOK)
-	activeObs := reconcileFileTrackBObligationsWithLedger(recCtx.ledger, obs.name, tbObs, allowTBClose, "s3_track_b_verified_absent")
+	allowTBClose := !recCtx.versionSpec.useV3Evidence && recCtx.highOrderComplete[obs.Name] &&
+		isSourceParsableForTrackBClose(obs.Name, obs.Src, newObs.ParseStatus == ParseStatusOK)
+	activeObs := reconcileFileTrackBObligationsWithLedger(recCtx.ledger, obs.Name, tbObs, allowTBClose, "s3_track_b_verified_absent")
 	emitTrackBEntities(recCtx, activeObs, rec)
 }
 
@@ -183,7 +184,7 @@ func consumeS3PreEdit(e *Engine, norm string, recCtx s3ReconcileContext) (*preEd
 	if recCtx.versionSpec.useV3Evidence {
 		return nil, true
 	}
-	preEdit, preErr := evidenceCoordinator{engine: e}.consumePreEditObservation(recCtx.state, recCtx.env, norm)
+	preEdit, preErr := evidence.ConsumePreEditObservation(e.opts.StateRoot, e.repoRootHash, recCtx.state, recCtx.env, norm)
 	if preErr != nil {
 		recCtx.result.DeltaSuppressed = "pre_edit_observation_unavailable"
 		return nil, false
@@ -209,15 +210,15 @@ func reconcileS3TrackASites(
 	rec *s3ReconcileState,
 ) {
 	st := recCtx.state
-	prevPtr := lookupPrevFingerprintState(st, obs.name)
+	prevPtr := lookupPrevFingerprintState(st, obs.Name)
 	if recCtx.env.ToolCallID != nil && *recCtx.env.ToolCallID != "" {
-		addWireTransitionSites(obs.name, &newObs, preObs, prevPtr)
+		addWireTransitionSites(obs.Name, &newObs, preObs, prevPtr)
 	}
 	nextState, delta := ReconcileFileObservation(prevPtr, newObs, preObs, st.TurnIndex)
-	if prevPtr != nil && (!recCtx.versionSpec.useV3Evidence || obs.before != nil) {
+	if prevPtr != nil && (!recCtx.versionSpec.useV3Evidence || obs.Before != nil) {
 		reanchorSiteInstances(st, prevPtr.Sites, nextState.Sites)
 	}
-	st.FileFingerprints[obs.name] = nextState
+	st.FileFingerprints[obs.Name] = nextState
 
 	if delta.DeltaSuppressed != "" {
 		recordS3DeltaSuppressed(recCtx, delta.DeltaSuppressed)
@@ -250,10 +251,10 @@ func finalizeTrackASiteDelta(
 		resolveObservedSites(recCtx.state, delta.ResolvedSites, "fingerprint_removed_2x_clean")
 		return delta, true
 	}
-	if obs.before == nil || obs.before.Fingerprints.ParseStatus != ParseStatusOK {
+	if obs.Before == nil || obs.Before.Fingerprints.ParseStatus != ParseStatusOK {
 		return SiteDeltaResult{}, false
 	}
-	return attributedSites(obs.before.Fingerprints, newObs, recCtx.state), true
+	return attributedSites(obs.Before.Fingerprints, newObs, recCtx.state), true
 }
 
 func recordS3DeltaSuppressed(recCtx s3ReconcileContext, reason string) {
@@ -272,7 +273,7 @@ func emitTrackBEntities(recCtx s3ReconcileContext, activeObs []crosslang.TrackBA
 		scope := "track_b:" + ob.ObligationID + "@" + ob.Anchor
 		ck := CooldownKey(st.ContextID, ob.CardID, scope)
 		if _, cooled := st.CooldownRegistry[ck]; cooled {
-			recCtx.ledger.recordSuppressed("L1_card", ob.CardID, scope)
+			recCtx.ledger.RecordSuppressed("L1_card", ob.CardID, scope)
 			continue
 		}
 		rec.trackBNotice = true
@@ -295,13 +296,13 @@ func recordIntroducedSite(recCtx s3ReconcileContext, site SiteObservationV2, rec
 	st := recCtx.state
 	rec.introducedFPs = append(rec.introducedFPs, site.Fingerprint)
 	scope := SiteScopeKey(site)
-	for _, card := range recCtx.matcher.match(site) {
+	for _, card := range recCtx.matcher.Match(site) {
 		required := !recCtx.versionSpec.useV3Evidence || cardCanBlockSite(card, site)
 		status := "none"
 		if required {
 			status = "open_required"
 		}
-		recCtx.ledger.upsert(ruleInstanceUpsert{
+		recCtx.ledger.Upsert(ruleInstanceUpsert{
 			EntityType:       "L1_card",
 			EntityID:         card.CardID,
 			ScopeKey:         scope,
@@ -311,7 +312,7 @@ func recordIntroducedSite(recCtx s3ReconcileContext, site SiteObservationV2, rec
 		ck := CooldownKey(st.ContextID, card.CardID, scope)
 		if _, cooled := st.CooldownRegistry[ck]; cooled {
 			// P0-C IRON LAW: Cooldown ONLY suppresses display; NEVER closes open_required obligation!
-			recCtx.ledger.recordSuppressed("L1_card", card.CardID, scope)
+			recCtx.ledger.RecordSuppressed("L1_card", card.CardID, scope)
 			continue
 		}
 		msg := "[yct-developer S3] " + site.RelPath + "::" + site.QualifiedSymbol +
